@@ -15,6 +15,7 @@ import {
   Clock,
   Ban,
   Sparkles,
+  ImagePlus,
 } from "lucide-react";
 import AdminPageHeader from "@/components/admin-header";
 import {
@@ -47,7 +48,7 @@ import {
   type GymRow,
 } from "@/lib/gyms";
 import { adminCacheKey, invalidateAdminCache } from "@/lib/admin-session-cache";
-import { adminFetch, patchAdmin, postAdminResponse } from "@/lib/hooks";
+import { adminFetch, patchAdmin, postAdminResponse, uploadAdmin } from "@/lib/hooks";
 import { getSpojexClient } from "@/lib/spojex/client";
 import { useAdminPermissions } from "@/lib/use-admin-permissions";
 import { useAdminQuery } from "@/lib/use-admin-query";
@@ -80,6 +81,18 @@ const emptyForm = {
   owner_email: "",
   owner_name: "",
   activate: true,
+  plan_id: "",
+  receipt_url: "",
+};
+
+type PlatformPlanOption = {
+  id: string;
+  slug: string;
+  name: string;
+  price_amount: number;
+  currency: string;
+  billing_period: string;
+  is_active: boolean;
 };
 
 type GymDraft = {
@@ -427,6 +440,10 @@ export default function GymsAdminPage() {
   const [createCoverFile, setCreateCoverFile] = useState<File | null>(null);
   const [createLogoPreview, setCreateLogoPreview] = useState("");
   const [createCoverPreview, setCreateCoverPreview] = useState("");
+  const [platformPlans, setPlatformPlans] = useState<PlatformPlanOption[]>([]);
+  const [plansLoading, setPlansLoading] = useState(false);
+  const [receiptUploading, setReceiptUploading] = useState(false);
+  const receiptRef = useRef<HTMLInputElement>(null);
   const [ownerQuery, setOwnerQuery] = useState("");
   const [ownerOptions, setOwnerOptions] = useState<OwnerOption[]>([]);
   const [ownerLoading, setOwnerLoading] = useState(false);
@@ -651,12 +668,58 @@ export default function GymsAdminPage() {
     setOwnerOptions([]);
     clearCreateLogo();
     clearCreateCover();
+    if (receiptRef.current) receiptRef.current.value = "";
+  };
+
+  const loadPlatformPlans = async () => {
+    setPlansLoading(true);
+    try {
+      const res = await adminFetch("/api/admin/app-membership-plans");
+      const payload = (await res.json()) as {
+        data?: PlatformPlanOption[];
+        error?: string;
+      };
+      if (!res.ok) throw new Error(payload.error || "Could not load plans");
+      const rows = (payload.data || []).filter((p) => p.is_active !== false);
+      setPlatformPlans(rows);
+      if (!form.plan_id && rows.length === 1) {
+        setForm((prev) => ({ ...prev, plan_id: rows[0].id }));
+      }
+    } catch (err) {
+      setPlatformPlans([]);
+      setError(err instanceof Error ? err.message : "Could not load plans");
+    } finally {
+      setPlansLoading(false);
+    }
+  };
+
+  const uploadReceipt = async (file: File) => {
+    try {
+      validateImageFile(file);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid receipt image");
+      return;
+    }
+    setReceiptUploading(true);
+    setError(null);
+    try {
+      const payload = await uploadAdmin("/api/admin/app-members/upload", file);
+      const url = (payload as { url?: string }).url || "";
+      if (!url) throw new Error("Receipt upload failed");
+      setForm((prev) => ({ ...prev, receipt_url: url }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Receipt upload failed");
+    } finally {
+      setReceiptUploading(false);
+      if (receiptRef.current) receiptRef.current.value = "";
+    }
   };
 
   const openCreate = () => {
     resetCreateForm();
     setError(null);
     setCreateOpen(true);
+    void loadPlatformPlans();
   };
 
   const pickCreateImage = (kind: ImageKind, file: File) => {
@@ -690,6 +753,14 @@ export default function GymsAdminPage() {
       setError("Select an existing SpoJex user as the gym owner.");
       return;
     }
+    if (form.activate && !form.plan_id.trim()) {
+      setError("Select a Spojex plan to activate this gym.");
+      return;
+    }
+    if (form.activate && !form.receipt_url.trim()) {
+      setError("Upload a payment receipt to activate this gym.");
+      return;
+    }
     setCreating(true);
     setError(null);
     try {
@@ -707,6 +778,8 @@ export default function GymsAdminPage() {
         monthly_payment: Number(form.monthly_payment) || 0,
         owner_user_id: form.owner_user_id,
         activate: form.activate,
+        plan_id: form.activate ? form.plan_id : "",
+        receipt_url: form.activate ? form.receipt_url : "",
       });
       const gym = payload.data as GymRow | undefined;
       if (gym?.id) {
@@ -1222,8 +1295,12 @@ export default function GymsAdminPage() {
             onCancel={() => setCreateOpen(false)}
             onSave={create}
             saving={creating}
-            disabled={!form.name.trim() || !form.owner_user_id.trim()}
-            saveLabel="Create gym"
+            disabled={
+              !form.name.trim() ||
+              !form.owner_user_id.trim() ||
+              (form.activate && (!form.plan_id.trim() || !form.receipt_url.trim()))
+            }
+            saveLabel={form.activate ? "Create & activate" : "Create gym"}
           />
         }
       >
@@ -1446,16 +1523,135 @@ export default function GymsAdminPage() {
             )}
           </section>
 
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.activate}
-              onChange={(event) => setForm({ ...form, activate: event.target.checked })}
-            />
-            <span className="text-text-secondary">
-              Activate immediately (status active · verification verified)
-            </span>
-          </label>
+          <section className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={form.activate}
+                onChange={(event) =>
+                  setForm({ ...form, activate: event.target.checked })
+                }
+              />
+              <span>
+                <span className="font-medium text-text-primary">
+                  Activate with Spojex plan
+                </span>
+                <span className="mt-0.5 block text-text-secondary">
+                  Sets listing active, links a paid plan, and stores the payment receipt.
+                </span>
+              </span>
+            </label>
+
+            {form.activate ? (
+              <div className="grid gap-3 border-t border-border pt-3">
+                <label className="grid gap-1 text-sm">
+                  <span className="text-text-secondary">Payment plan</span>
+                  <select
+                    value={form.plan_id}
+                    disabled={plansLoading || creating}
+                    onChange={(event) => {
+                      const id = event.target.value;
+                      const plan = platformPlans.find((p) => p.id === id);
+                      setForm({
+                        ...form,
+                        plan_id: id,
+                        monthly_payment: plan
+                          ? String(plan.price_amount ?? 0)
+                          : form.monthly_payment,
+                      });
+                    }}
+                    className={fieldClass}
+                  >
+                    <option value="">
+                      {plansLoading ? "Loading plans…" : "Select plan"}
+                    </option>
+                    {platformPlans.map((plan) => (
+                      <option key={plan.id} value={plan.id}>
+                        {plan.name}
+                        {plan.price_amount != null
+                          ? ` · ${Number(plan.price_amount).toLocaleString()} ${plan.currency || "ETB"}/${plan.billing_period || "month"}`
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="grid gap-1 text-sm">
+                  <span className="text-text-secondary">Payment receipt</span>
+                  <input
+                    ref={receiptRef}
+                    type="file"
+                    accept={IMAGE_ACCEPT}
+                    className="hidden"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void uploadReceipt(file);
+                    }}
+                  />
+                  {form.receipt_url ? (
+                    <div className="flex items-start gap-3 rounded-lg border border-border bg-card p-3">
+                      <a
+                        href={form.receipt_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block h-20 w-28 shrink-0 overflow-hidden rounded-md border border-border bg-muted"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={form.receipt_url}
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
+                      </a>
+                      <div className="flex min-w-0 flex-1 flex-col gap-2">
+                        <p className="truncate text-xs text-text-secondary">
+                          {form.receipt_url}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={receiptUploading || creating}
+                            onClick={() => receiptRef.current?.click()}
+                            className="h-8 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
+                          >
+                            {receiptUploading ? "Uploading…" : "Replace"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={creating}
+                            onClick={() =>
+                              setForm({ ...form, receipt_url: "" })
+                            }
+                            className="h-8 rounded-md px-2.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={receiptUploading || creating}
+                      onClick={() => receiptRef.current?.click()}
+                      className="flex h-24 w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-card text-sm text-text-secondary transition hover:border-primary/40 hover:bg-primary/5 disabled:opacity-50"
+                    >
+                      <ImagePlus className="h-5 w-5 text-text-hint" />
+                      <span>
+                        {receiptUploading
+                          ? "Uploading…"
+                          : "Upload payment receipt"}
+                      </span>
+                      <span className="text-[11px] text-text-hint">
+                        JPG, PNG, WebP · max 5 MB
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </section>
         </div>
       </AdminModal>
 

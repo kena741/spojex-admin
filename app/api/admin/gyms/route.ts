@@ -101,6 +101,11 @@ export async function POST(request: Request) {
     owner_email?: string;
     owner_name?: string;
     activate?: boolean;
+    /** Spojex SaaS plan (app_membership_plans.id) when activating. */
+    plan_id?: string;
+    /** Payment receipt / screenshot URL for the activation ledger. */
+    receipt_url?: string;
+    screenshot_url?: string;
   };
 
   const name = body.name?.trim();
@@ -174,6 +179,22 @@ export async function POST(request: Request) {
   }
 
   const activate = Boolean(body.activate);
+  const planId = body.plan_id?.trim() || "";
+  const receiptUrl =
+    body.receipt_url?.trim() || body.screenshot_url?.trim() || "";
+  if (activate && !planId) {
+    return NextResponse.json(
+      { error: "Select a Spojex plan to activate this gym." },
+      { status: 400 },
+    );
+  }
+  if (activate && !receiptUrl) {
+    return NextResponse.json(
+      { error: "Upload a payment receipt to activate this gym." },
+      { status: 400 },
+    );
+  }
+
   const status = (
     allowedStatuses.has((body.status ?? "") as GymStatus)
       ? body.status
@@ -190,8 +211,39 @@ export async function POST(request: Request) {
   ) as GymVerificationStatus;
 
   const monthlyRaw = Number(body.monthly_payment);
-  const monthlyPayment =
+  let monthlyPayment =
     Number.isFinite(monthlyRaw) && monthlyRaw >= 0 ? monthlyRaw : 0;
+
+  let planSlug = "";
+  let planRow: {
+    id: string;
+    slug: string;
+    name: string;
+    price_amount: number;
+    currency: string;
+  } | null = null;
+  if (activate && planId) {
+    const { data: plan, error: planError } = await auth.context.client
+      .from("app_membership_plans")
+      .select("id, slug, name, price_amount, currency")
+      .eq("id", planId)
+      .maybeSingle();
+    if (planError) {
+      return NextResponse.json({ error: planError.message }, { status: 400 });
+    }
+    if (!plan?.id) {
+      return NextResponse.json(
+        { error: "Selected plan was not found." },
+        { status: 400 },
+      );
+    }
+    planRow = plan as typeof planRow;
+    planSlug = String(plan.slug || "").trim();
+    const planPrice = Number(plan.price_amount);
+    if (Number.isFinite(planPrice) && planPrice >= 0) {
+      monthlyPayment = planPrice;
+    }
+  }
 
   const slugBase = slugifyGym(name) || "gym";
   const slug = `${slugBase}-${Date.now().toString(36).slice(-4)}`;
@@ -232,11 +284,81 @@ export async function POST(request: Request) {
       verification_status: verificationStatus,
       owner_user_id: ownerUserId || null,
       owner_name: ownerName,
+      ...(activate && planId
+        ? {
+            app_plan_id: planId,
+            app_plan_slug: planSlug,
+          }
+        : {}),
     })
     .select("*")
     .single();
 
   if (error) {
+    // Retry without app_plan_* if columns are not migrated yet.
+    const missingPlanCols =
+      /app_plan_/i.test(error.message) || /column/i.test(error.message);
+    if (activate && planId && missingPlanCols) {
+      const retry = await auth.context.client
+        .from("gyms")
+        .insert({
+          name,
+          slug,
+          category,
+          city: body.city?.trim() || "",
+          country: body.country?.trim() || "ET",
+          location: body.location?.trim() || "",
+          address: body.address?.trim() || "",
+          description: body.description?.trim() || "",
+          contact_phone: body.contact_phone?.trim() || "",
+          contact_email: body.contact_email?.trim() || "",
+          website: body.website?.trim() || "",
+          logo_url: body.logo_url?.trim() || "",
+          cover_url: body.cover_url?.trim() || "",
+          photos: [],
+          facilities: [],
+          opening_hours: {},
+          bank_info: {},
+          business_license_url: "",
+          rating_avg: 0,
+          rating_count: 0,
+          follower_count: 0,
+          commission_pct: 10,
+          search_text: "",
+          join_code: "",
+          is_featured: false,
+          feature_status: "none",
+          monthly_payment: monthlyPayment,
+          status,
+          verification_status: verificationStatus,
+          owner_user_id: ownerUserId || null,
+          owner_name: ownerName,
+        })
+        .select("*")
+        .single();
+      if (retry.error) {
+        const hint = missingServiceRoleMessage();
+        return NextResponse.json(
+          {
+            error: hint
+              ? `${retry.error.message}. ${hint}`
+              : retry.error.message,
+          },
+          { status: 400 },
+        );
+      }
+      return await finalizeGymCreate({
+        client: auth.context.client,
+        gym: retry.data,
+        ownerUserId,
+        ownerName,
+        contactPhone: body.contact_phone?.trim() || "",
+        activate,
+        planId,
+        planRow,
+        receiptUrl,
+      });
+    }
     const hint = missingServiceRoleMessage();
     return NextResponse.json(
       { error: hint ? `${error.message}. ${hint}` : error.message },
@@ -244,10 +366,55 @@ export async function POST(request: Request) {
     );
   }
 
-  if (ownerUserId && data?.id) {
-    await auth.context.client.from("gym_staff").upsert(
+  return await finalizeGymCreate({
+    client: auth.context.client,
+    gym: data,
+    ownerUserId,
+    ownerName,
+    contactPhone: body.contact_phone?.trim() || "",
+    activate,
+    planId,
+    planRow,
+    receiptUrl,
+  });
+}
+
+async function finalizeGymCreate(args: {
+  client: { from: (table: string) => any; rpc: (fn: string, params: object) => any };
+  gym: Record<string, unknown> | null;
+  ownerUserId: string;
+  ownerName: string;
+  contactPhone: string;
+  activate: boolean;
+  planId: string;
+  planRow: {
+    id: string;
+    slug: string;
+    name: string;
+    price_amount: number;
+    currency: string;
+  } | null;
+  receiptUrl: string;
+}) {
+  const {
+    client,
+    gym,
+    ownerUserId,
+    ownerName,
+    contactPhone,
+    activate,
+    planId,
+    planRow,
+    receiptUrl,
+  } = args;
+  if (!gym?.id) {
+    return NextResponse.json({ data: gym });
+  }
+
+  if (ownerUserId) {
+    await client.from("gym_staff").upsert(
       {
-        gym_id: data.id,
+        gym_id: gym.id,
         user_id: ownerUserId,
         staff_role: "owner",
         is_active: true,
@@ -255,23 +422,84 @@ export async function POST(request: Request) {
       },
       { onConflict: "gym_id,user_id" },
     );
-    // Ensure org chat link. Prefer table path when RPC is missing OR fails
-    // (SQL RPC historically omitted organizations.public_id → Message errors).
-    const ens = await auth.context.client.rpc("ensure_gym_organization", {
-      p_gym_id: data.id,
+    const ens = await client.rpc("ensure_gym_organization", {
+      p_gym_id: gym.id,
     });
     if (ens.error) {
-      await ensureGymOrganizationViaTables(auth.context.client, data.id);
-    }
-    const refreshed = await auth.context.client
-      .from("gyms")
-      .select("*")
-      .eq("id", data.id)
-      .maybeSingle();
-    if (refreshed.data) {
-      return NextResponse.json({ data: refreshed.data });
+      await ensureGymOrganizationViaTables(client, gym.id as string);
     }
   }
 
-  return NextResponse.json({ data });
+  // Activate on Spojex SaaS plan + ledger row with payment receipt.
+  if (activate && planId && planRow) {
+    const { data: ownerFull } = await client
+      .from("users")
+      .select("id, display_name, email, phone")
+      .eq("id", ownerUserId)
+      .maybeSingle();
+    const memberName =
+      ownerName ||
+      ownerFull?.display_name?.trim() ||
+      ownerFull?.email ||
+      "Owner";
+    const memberPhone =
+      (ownerFull?.phone || contactPhone || "").trim() || "0000000000";
+
+    const starts = new Date();
+    const ends = new Date(starts);
+    ends.setMonth(ends.getMonth() + 1);
+    const startsOn = starts.toISOString().slice(0, 10);
+    const endsOn = ends.toISOString().slice(0, 10);
+
+    const memberPayload = {
+      name: memberName,
+      phone: memberPhone,
+      plan_id: planId,
+      starts_on: startsOn,
+      ends_on: endsOn,
+      status: "active",
+      user_id: ownerUserId || null,
+      gym_id: gym.id,
+      note: `Activated on gym create · ${planRow.name}`,
+      screenshot_url: receiptUrl,
+    };
+
+    // Prefer Python admin API (ensures schema + syncs gym.app_plan_*).
+    let activated = false;
+    const token = await requestAccessToken();
+    if (token) {
+      const memberRes = await fetch(
+        `${getSpojexApiBaseUrl()}/api/v1/admin/app-members`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(memberPayload),
+        },
+      );
+      activated = memberRes.ok;
+    }
+    if (!activated) {
+      await client.from("app_members").insert(memberPayload);
+      await client
+        .from("gyms")
+        .update({
+          status: "active",
+          verification_status: "verified",
+          app_plan_id: planId,
+          app_plan_slug: planRow.slug,
+          monthly_payment: Number(planRow.price_amount) || 0,
+        })
+        .eq("id", gym.id);
+    }
+  }
+
+  const refreshed = await client
+    .from("gyms")
+    .select("*")
+    .eq("id", gym.id)
+    .maybeSingle();
+  return NextResponse.json({ data: refreshed.data ?? gym });
 }
