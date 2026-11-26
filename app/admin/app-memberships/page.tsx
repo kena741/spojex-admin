@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, Search, X } from "lucide-react";
 import AdminPageHeader from "@/components/admin-header";
@@ -328,6 +329,12 @@ export default function AppMembershipsPage() {
               refreshing={refreshing}
               onClick={() => void refresh()}
             />
+            <Link
+              href="/admin/settings?tab=gym_plans"
+              className="inline-flex h-9 items-center rounded-md border border-border px-3.5 text-sm font-medium text-text-primary transition hover:bg-muted"
+            >
+              Gym plans
+            </Link>
             <button
               type="button"
               onClick={openCreate}

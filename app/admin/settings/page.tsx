@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Coins,
   CreditCard,
+  Crown,
   Eye,
   EyeOff,
   Globe,
@@ -31,6 +33,7 @@ import { SM_API } from "@/lib/sports-market";
 import { useAdminQuery } from "@/lib/use-admin-query";
 import { useAdminUiState } from "@/lib/use-admin-ui-state";
 import { useAdminPermissions } from "@/lib/use-admin-permissions";
+import { GymPlatformPlansEditor } from "@/components/gym-platform-plans-editor";
 import { cn } from "@/lib/utils";
 
 type TabId =
@@ -43,7 +46,8 @@ type TabId =
   | "constants"
   | "payment"
   | "country_tax"
-  | "language";
+  | "language"
+  | "gym_plans";
 
 type StatusOption = { flag: string; name: string };
 type LanguageRow = { id?: string; code: string; name: string; active: boolean };
@@ -82,6 +86,7 @@ const TABS: { id: TabId; label: string; icon: typeof Smartphone }[] = [
   { id: "payment", label: "Payment", icon: CreditCard },
   { id: "country_tax", label: "Country tax", icon: Receipt },
   { id: "language", label: "Language", icon: Languages },
+  { id: "gym_plans", label: "Gym plans", icon: Crown },
 ];
 
 function asObject(value: unknown): Record<string, unknown> {
@@ -110,7 +115,13 @@ function labelClassName() {
 export default function GlobalSettingsPage() {
   const { can } = useAdminPermissions();
   const canWrite = can("settings:write");
+  const searchParams = useSearchParams();
   const [tab, setTab] = useAdminUiState<TabId>("settings:global:tab", "app");
+  useEffect(() => {
+    const q = (searchParams.get("tab") || "").trim() as TabId;
+    if (q && TABS.some((t) => t.id === q)) setTab(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -398,7 +409,7 @@ export default function GlobalSettingsPage() {
                 void refresh();
               }}
             />
-            {canWrite && (
+            {canWrite && tab !== "gym_plans" && (
               <button
                 type="button"
                 onClick={tab === "country_tax" ? saveTaxes : save}
@@ -445,7 +456,9 @@ export default function GlobalSettingsPage() {
         </nav>
 
         <div className="p-5 md:p-6">
-          {loading ? (
+          {tab === "gym_plans" ? (
+            <GymPlatformPlansEditor canWrite={canWrite} />
+          ) : loading ? (
             <AdminLoadingRow label="Loading settings…" />
           ) : (
             <>
