@@ -265,6 +265,7 @@ export function AdminModal({
   className,
   sheet = false,
   stacked = false,
+  error,
 }: {
   open: boolean;
   title: string;
@@ -276,6 +277,8 @@ export function AdminModal({
   sheet?: boolean;
   /** Draw above another open dialog. */
   stacked?: boolean;
+  /** Shown above the dialog card (not inside scroll body). */
+  error?: string | null;
 }) {
   const titleId = useId();
   if (!open) return null;
@@ -295,15 +298,34 @@ export function AdminModal({
         onClick={onClose}
       />
       <div
+        className={cn(
+          "relative z-10 flex w-full flex-col gap-3",
+          sheet
+            ? "max-h-[92vh] max-w-lg sm:max-h-[90vh]"
+            : "max-h-[90vh] max-w-lg",
+          className,
+        )}
+      >
+        {error ? (
+          <div
+            role="alert"
+            className={cn(
+              "shrink-0 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 shadow-lg",
+              sheet ? "mx-3 sm:mx-0" : "",
+            )}
+          >
+            {error}
+          </div>
+        ) : null}
+      <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          "relative flex w-full flex-col border border-border bg-card shadow-xl",
+          "relative flex min-h-0 w-full flex-col border border-border bg-card shadow-xl",
           sheet
-            ? "max-h-[92vh] max-w-lg rounded-t-2xl sm:max-h-[90vh] sm:rounded-xl"
-            : "max-h-[90vh] max-w-lg rounded-xl",
-          className,
+            ? "max-h-[92vh] rounded-t-2xl sm:max-h-[90vh] sm:rounded-xl"
+            : "max-h-[90vh] rounded-xl",
         )}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
@@ -320,6 +342,7 @@ export function AdminModal({
         </div>
         <div className="overflow-y-auto px-5 py-4">{children}</div>
         {footer ? <div className="shrink-0 border-t border-border px-5 py-4">{footer}</div> : null}
+      </div>
       </div>
     </div>
   );

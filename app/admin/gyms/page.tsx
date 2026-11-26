@@ -909,7 +909,7 @@ export default function GymsAdminPage() {
         }
       />
 
-      {error ? <AdminErrorAlert message={error} /> : null}
+      {!createOpen && !(editOpen && draft) && error ? <AdminErrorAlert message={error} /> : null}
 
       {/* Stat Cards */}
       <section className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -1216,6 +1216,7 @@ export default function GymsAdminPage() {
         }}
         className="max-w-2xl"
         sheet
+        error={actionError}
         footer={
           <AdminModalFooter
             onCancel={() => setCreateOpen(false)}
@@ -1348,8 +1349,7 @@ export default function GymsAdminPage() {
                   Linked: {selectedOwner.display_name}
                   {selectedOwner.email ? ` · ${selectedOwner.email}` : ""}
                 </p>
-              ) : (
-              )}
+              ) : null}
               {ownerLoading ? <p className="text-xs text-text-hint">Searching…</p> : null}
               {ownerOptions.length > 0 ? (
                 <ul className="max-h-40 overflow-y-auto rounded-lg border border-border">
@@ -1465,6 +1465,7 @@ export default function GymsAdminPage() {
         title="Edit gym"
         onClose={closeEdit}
         className="max-w-2xl"
+        error={actionError}
         footer={
           <AdminModalFooter
             onCancel={closeEdit}
