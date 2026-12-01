@@ -84,6 +84,8 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { key: "messages:read", label: "View messages", group: "Network" },
   { key: "notifications:read", label: "View notifications", group: "Network" },
   { key: "notifications:write", label: "Send push notifications", group: "Network" },
+  { key: "marketing_tracker:read", label: "View marketing tracker", group: "Network" },
+  { key: "marketing_tracker:write", label: "Edit marketing tracker", group: "Network" },
   { key: "admins:read", label: "View admins", group: "Administration" },
   { key: "admins:write", label: "Manage admins & invitations", group: "Administration" },
   { key: "admins:invite", label: "Invite staff", group: "Administration" },
@@ -603,6 +605,7 @@ export function canAccessAdminRoute(pathname: string, can: (permission: string) 
   // Any logged-in admin (matches sidebar visible: () => true).
   if (pathname.startsWith("/admin/expenses")) return true;
   if (pathname.startsWith("/admin/app-memberships")) return true;
+  if (pathname.startsWith("/admin/marketing-tracker")) return can("marketing_tracker:read");
   if (pathname.startsWith("/admin/activity-logs")) return can("logs:read");
   return false;
 }

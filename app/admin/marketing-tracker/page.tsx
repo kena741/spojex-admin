@@ -1,0 +1,1484 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Pencil, Plus, Table2, Trash2 } from "lucide-react";
+import AdminPageHeader from "@/components/admin-header";
+import {
+  AdminErrorAlert,
+  AdminLoadingRow,
+  AdminModal,
+  AdminModalFooter,
+  AdminSearchInput,
+  AdminShell,
+  AdminStatCard,
+} from "@/components/admin-layout";
+import { adminFetch } from "@/lib/hooks";
+import {
+  type AssigneePerformance,
+  type MarketingTrackerCellValue,
+  type MarketingTrackerColumn,
+  type MarketingTrackerColumnType,
+  type MarketingTrackerRow,
+  type MarketingTrackerSheet,
+  PHANTOM_ROW_ID,
+  cellSaveTimerKey,
+  clampColumnWidthPx,
+  computeSheetAnalytics,
+  createLocalId,
+  isLocalId,
+  isPhantomRowId,
+  mergeSavedRowWithLocalValues,
+  resolveColumnWidthPx,
+  stripColumnKeyFromValues,
+} from "@/lib/marketing-tracker";
+import { useAdminPermissions } from "@/lib/use-admin-permissions";
+import { cn } from "@/lib/utils";
+import {
+  MobileAddLeadModePicker,
+  MobileColdCallLeadFlow,
+  type MobileAddLeadMode,
+  clearColdCallDraft,
+  readColdCallDraft,
+  readMobileAddLeadMode,
+  writeMobileAddLeadMode,
+} from "./mobile-add-lead";
+
+const COLUMN_TYPE_OPTIONS: Array<{ value: MarketingTrackerColumnType; label: string }> = [
+  { value: "text", label: "Text" },
+  { value: "boolean", label: "Yes / No" },
+  { value: "date", label: "Date" },
+];
+
+type PendingDelete =
+  | { kind: "row"; id: string }
+  | { kind: "column"; id: string; label: string }
+  | { kind: "sheet"; id: string; name: string };
+
+function cellDisplayValue(
+  column: MarketingTrackerColumn,
+  value: MarketingTrackerCellValue | undefined,
+): string {
+  if (value === null || value === undefined) return "";
+  if (column.column_type === "boolean") {
+    return value === true ? "Yes" : value === false ? "No" : "";
+  }
+  return String(value);
+}
+
+function isNoteColumn(column: MarketingTrackerColumn): boolean {
+  return /note|comment|remark/i.test(`${column.key} ${column.label}`);
+}
+
+function TrackerCellEditor({
+  column,
+  value,
+  disabled,
+  autoFocus,
+  onChange,
+  onBlur,
+}: {
+  column: MarketingTrackerColumn;
+  value: MarketingTrackerCellValue | undefined;
+  disabled: boolean;
+  autoFocus?: boolean;
+  onChange: (next: MarketingTrackerCellValue) => void;
+  onBlur?: () => void;
+}) {
+  if (column.column_type === "boolean") {
+    return (
+      <div className="flex h-full min-h-9 items-center justify-center px-2">
+        <input
+          type="checkbox"
+          checked={value === true}
+          disabled={disabled}
+          aria-label={column.label}
+          onChange={(e) => onChange(e.target.checked)}
+          className="h-4 w-4 cursor-pointer rounded border-border accent-primary disabled:cursor-not-allowed"
+        />
+      </div>
+    );
+  }
+
+  if (column.column_type === "date") {
+    return (
+      <input
+        type="date"
+        value={typeof value === "string" ? value : ""}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        aria-label={column.label}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
+        className="h-9 w-full bg-transparent px-2.5 text-sm text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed"
+      />
+    );
+  }
+
+  const textValue = typeof value === "string" ? value : "";
+  if (isNoteColumn(column)) {
+    return (
+      <textarea
+        value={textValue}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        rows={1}
+        aria-label={column.label}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
+        className="block min-h-9 w-full resize-y bg-transparent px-2.5 py-2 text-sm text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed"
+      />
+    );
+  }
+
+  return (
+    <input
+      type="text"
+      value={textValue}
+      disabled={disabled}
+      autoFocus={autoFocus}
+      aria-label={column.label}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={onBlur}
+      className="h-9 w-full bg-transparent px-2.5 text-sm text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed"
+    />
+  );
+}
+
+function ColumnHeader({
+  column,
+  widthPx,
+  sticky,
+  canWrite,
+  onResize,
+  onRename,
+  onDelete,
+}: {
+  column: MarketingTrackerColumn;
+  widthPx: number;
+  sticky: boolean;
+  canWrite: boolean;
+  onResize: (columnId: string, nextWidth: number) => void;
+  onRename: (columnId: string, nextLabel: string) => void;
+  onDelete: (column: MarketingTrackerColumn) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draftLabel, setDraftLabel] = useState(column.label);
+
+  useEffect(() => {
+    setDraftLabel(column.label);
+  }, [column.label]);
+
+  const startResize = (event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startWidth = widthPx;
+    const onMove = (moveEvent: MouseEvent) => {
+      onResize(column.id, clampColumnWidthPx(startWidth + (moveEvent.clientX - startX)));
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  const commitRename = () => {
+    const trimmed = draftLabel.trim();
+    setEditing(false);
+    if (trimmed && trimmed !== column.label) {
+      onRename(column.id, trimmed);
+    } else {
+      setDraftLabel(column.label);
+    }
+  };
+
+  return (
+    <th
+      style={{ width: widthPx, minWidth: widthPx, maxWidth: widthPx }}
+      className={cn(
+        "group relative border-b border-r border-border bg-muted/60 px-2.5 py-2 text-left text-xs font-semibold text-text-secondary select-none",
+        sticky && "sticky left-9 z-20 bg-muted shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]",
+      )}
+    >
+      <div className="flex items-center justify-between gap-1">
+        {editing && canWrite ? (
+          <input
+            type="text"
+            value={draftLabel}
+            autoFocus
+            onChange={(e) => setDraftLabel(e.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitRename();
+              if (e.key === "Escape") {
+                setDraftLabel(column.label);
+                setEditing(false);
+              }
+            }}
+            className="h-6 w-full rounded border border-primary bg-card px-1.5 text-xs font-semibold text-text-primary focus:outline-none"
+          />
+        ) : (
+          <span
+            onDoubleClick={() => {
+              if (canWrite) setEditing(true);
+            }}
+            title={canWrite ? `${column.label} (double-click to rename)` : column.label}
+            className="truncate text-text-primary"
+          >
+            {column.label}
+          </span>
+        )}
+        {canWrite && !editing ? (
+          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              aria-label={`Rename ${column.label}`}
+              className="rounded p-0.5 text-text-secondary hover:bg-background hover:text-text-primary"
+            >
+              <Pencil className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(column)}
+              aria-label={`Delete ${column.label}`}
+              className="rounded p-0.5 text-text-secondary hover:bg-red-50 hover:text-red-600"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
+        ) : null}
+      </div>
+      {canWrite ? (
+        <div
+          onMouseDown={startResize}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={`Resize ${column.label}`}
+          className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40"
+        />
+      ) : null}
+    </th>
+  );
+}
+
+function AssigneeBreakdownPanel({ assignees }: { assignees: AssigneePerformance[] }) {
+  const [open, setOpen] = useState(false);
+  if (assignees.length === 0) return null;
+
+  return (
+    <div className="rounded-xl border border-border bg-card">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-medium text-text-primary hover:bg-muted/30"
+      >
+        <span>Assignee breakdown ({assignees.length})</span>
+        <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
+      </button>
+      {open ? (
+        <div className="grid grid-cols-1 gap-3 border-t border-border p-4 sm:grid-cols-2 lg:grid-cols-3">
+          {assignees.map((item) => (
+            <div key={item.assignee} className="rounded-lg border border-border bg-muted/20 p-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="truncate text-sm font-semibold text-text-primary">{item.assignee}</p>
+                <span className="text-xs text-text-secondary">{item.leads} rows</span>
+              </div>
+              <div className="mt-2.5 space-y-2 text-xs">
+                <div>
+                  <div className="mb-1 flex justify-between text-text-secondary">
+                    <span>Contacted</span>
+                    <span className="tabular-nums">
+                      {item.contacted} ({item.contactRate}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary"
+                      style={{ width: `${item.contactRate}%` }}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <div className="mb-1 flex justify-between text-text-secondary">
+                    <span>Onboarded</span>
+                    <span className="tabular-nums">
+                      {item.onboarded} ({item.onboardRate}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-emerald-500"
+                      style={{ width: `${item.onboardRate}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function MobileLeadCards({
+  columns,
+  rows,
+  canWrite,
+  expandedRowId,
+  onToggleExpand,
+  onCellChange,
+  onDeleteRow,
+}: {
+  columns: MarketingTrackerColumn[];
+  rows: MarketingTrackerRow[];
+  canWrite: boolean;
+  expandedRowId: string | null;
+  onToggleExpand: (rowId: string) => void;
+  onCellChange: (rowId: string, columnKey: string, value: MarketingTrackerCellValue) => void;
+  onDeleteRow: (rowId: string) => void;
+}) {
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-text-secondary md:hidden">
+        No rows yet. Tap &ldquo;Add row&rdquo; to create one.
+      </div>
+    );
+  }
+
+  const titleCol = columns[0];
+  const previewCols = columns.slice(1, 3);
+
+  return (
+    <div className="space-y-2.5 md:hidden">
+      {rows.map((row, index) => {
+        const expanded = expandedRowId === row.id;
+        const titleText = titleCol ? cellDisplayValue(titleCol, row.values[titleCol.key]) : "";
+        return (
+          <div key={row.id} className="rounded-xl border border-border bg-card shadow-sm">
+            <div className="flex items-start justify-between gap-2 p-3.5">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-text-primary">
+                  {titleText || `Row #${index + 1}`}
+                </p>
+                {previewCols.length > 0 ? (
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-text-secondary">
+                    {previewCols.map((col) => {
+                      const text = cellDisplayValue(col, row.values[col.key]);
+                      if (!text) return null;
+                      return (
+                        <span key={col.id} className="truncate">
+                          <span className="font-medium">{col.label}:</span> {text}
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => onToggleExpand(row.id)}
+                className="shrink-0 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-text-primary hover:bg-muted"
+              >
+                {expanded ? "Done" : canWrite ? "Edit" : "View"}
+              </button>
+            </div>
+            {expanded ? (
+              <div className="space-y-3 border-t border-border px-3.5 py-3">
+                {columns.map((column) => (
+                  <div key={column.id} className="space-y-1">
+                    <label className="block text-xs font-medium text-text-secondary">
+                      {column.label}
+                    </label>
+                    <div className="rounded-lg border border-border bg-background">
+                      <TrackerCellEditor
+                        column={column}
+                        value={row.values[column.key]}
+                        disabled={!canWrite}
+                        onChange={(val) => onCellChange(row.id, column.key, val)}
+                      />
+                    </div>
+                  </div>
+                ))}
+                {canWrite ? (
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onDeleteRow(row.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete row
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function MarketingTrackerPage() {
+  const { can, loading: permsLoading } = useAdminPermissions();
+  const canRead = can("marketing_tracker:read");
+  const canWrite = can("marketing_tracker:write");
+
+  const [sheets, setSheets] = useState<MarketingTrackerSheet[]>([]);
+  const [activeSheetId, setActiveSheetId] = useState<string | null>(null);
+  const [columns, setColumns] = useState<MarketingTrackerColumn[]>([]);
+  const [rows, setRows] = useState<MarketingTrackerRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [unsavedCount, setUnsavedCount] = useState(0);
+
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+  const [focusRowId, setFocusRowId] = useState<string | null>(null);
+
+  const [addColOpen, setAddColOpen] = useState(false);
+  const [newColLabel, setNewColLabel] = useState("");
+  const [newColType, setNewColType] = useState<MarketingTrackerColumnType>("text");
+  const [savingCol, setSavingCol] = useState(false);
+
+  const [addSheetOpen, setAddSheetOpen] = useState(false);
+  const [newSheetName, setNewSheetName] = useState("");
+  const [savingSheet, setSavingSheet] = useState(false);
+
+  const [renamingSheetId, setRenamingSheetId] = useState<string | null>(null);
+  const [renameSheetDraft, setRenameSheetDraft] = useState("");
+
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const [mobileMode, setMobileMode] = useState<MobileAddLeadMode>("cold_call");
+  const [coldCallOpen, setColdCallOpen] = useState(false);
+  const [coldCallSaving, setColdCallSaving] = useState(false);
+  const [expandedMobileRowId, setExpandedMobileRowId] = useState<string | null>(null);
+
+  const rowClientKeysRef = useRef<Map<string, string>>(new Map());
+  const saveTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const pendingPatchesRef = useRef<Map<string, Record<string, MarketingTrackerCellValue>>>(
+    new Map(),
+  );
+  const rowPatchChainsRef = useRef<Map<string, Promise<void>>>(new Map());
+  const widthTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const rowsRef = useRef<MarketingTrackerRow[]>([]);
+
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
+
+  useEffect(() => {
+    setMobileMode(readMobileAddLeadMode());
+  }, []);
+
+  const getRowClientKey = (rowId: string): string => {
+    const existing = rowClientKeysRef.current.get(rowId);
+    if (existing) return existing;
+    rowClientKeysRef.current.set(rowId, rowId);
+    return rowId;
+  };
+
+  const syncUnsavedCount = useCallback(() => {
+    setUnsavedCount(saveTimersRef.current.size + pendingPatchesRef.current.size);
+  }, []);
+
+  const enqueueRowPatch = useCallback(
+    (rowId: string, patch: Record<string, MarketingTrackerCellValue>) => {
+      if (isLocalId(rowId) || isPhantomRowId(rowId)) return Promise.resolve();
+      const prev = rowPatchChainsRef.current.get(rowId) ?? Promise.resolve();
+      const next = prev
+        .catch(() => undefined)
+        .then(async () => {
+          const res = await adminFetch(`/api/admin/marketing-tracker/rows/${rowId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ values: patch }),
+          });
+          if (!res.ok) {
+            const payload = (await res.json().catch(() => ({}))) as { error?: string };
+            setError(payload.error || "Failed to save cell change");
+            return;
+          }
+          const payload = (await res.json()) as { row?: MarketingTrackerRow };
+          if (payload.row) {
+            const saved = payload.row;
+            setRows((curr) =>
+              curr.map((r) => (r.id === rowId ? mergeSavedRowWithLocalValues(saved, r) : r)),
+            );
+          }
+        })
+        .finally(() => {
+          if (rowPatchChainsRef.current.get(rowId) === next) {
+            rowPatchChainsRef.current.delete(rowId);
+          }
+          syncUnsavedCount();
+        });
+      rowPatchChainsRef.current.set(rowId, next);
+      return next;
+    },
+    [syncUnsavedCount],
+  );
+
+  const flushPendingSaves = useCallback(async () => {
+    for (const timer of saveTimersRef.current.values()) {
+      clearTimeout(timer);
+    }
+    saveTimersRef.current.clear();
+
+    const entries = [...pendingPatchesRef.current.entries()];
+    pendingPatchesRef.current.clear();
+    syncUnsavedCount();
+
+    await Promise.all(entries.map(([rowId, patch]) => enqueueRowPatch(rowId, patch)));
+    await Promise.all([...rowPatchChainsRef.current.values()]);
+  }, [enqueueRowPatch, syncUnsavedCount]);
+
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (saveTimersRef.current.size > 0 || pendingPatchesRef.current.size > 0) {
+        void flushPendingSaves();
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") {
+        void flushPendingSaves();
+      }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [flushPendingSaves]);
+
+  const loadWorkspace = useCallback(async (sheetId?: string | null) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const qs = sheetId ? `?sheet_id=${encodeURIComponent(sheetId)}` : "";
+      const res = await adminFetch(`/api/admin/marketing-tracker${qs}`);
+      const payload = (await res.json()) as {
+        sheets?: MarketingTrackerSheet[];
+        active_sheet_id?: string;
+        columns?: MarketingTrackerColumn[];
+        rows?: MarketingTrackerRow[];
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(payload.error || "Failed to load marketing tracker");
+      }
+      setSheets(payload.sheets ?? []);
+      setActiveSheetId(payload.active_sheet_id ?? null);
+      const nextCols = payload.columns ?? [];
+      setColumns(nextCols);
+      setRows(payload.rows ?? []);
+      const widthMap: Record<string, number> = {};
+      for (const col of nextCols) {
+        widthMap[col.id] = resolveColumnWidthPx(col);
+      }
+      setColumnWidths(widthMap);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to load marketing tracker");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!permsLoading && canRead) {
+      void loadWorkspace();
+    }
+  }, [permsLoading, canRead, loadWorkspace]);
+
+  const scheduleCellSave = useCallback(
+    (rowId: string, columnKey: string, value: MarketingTrackerCellValue) => {
+      const existingPatch = pendingPatchesRef.current.get(rowId) ?? {};
+      pendingPatchesRef.current.set(rowId, { ...existingPatch, [columnKey]: value });
+
+      const timerKey = cellSaveTimerKey(rowId, columnKey);
+      const prevTimer = saveTimersRef.current.get(timerKey);
+      if (prevTimer) clearTimeout(prevTimer);
+
+      const timer = setTimeout(() => {
+        saveTimersRef.current.delete(timerKey);
+        const batch = pendingPatchesRef.current.get(rowId);
+        if (!batch) {
+          syncUnsavedCount();
+          return;
+        }
+        pendingPatchesRef.current.delete(rowId);
+        syncUnsavedCount();
+        void enqueueRowPatch(rowId, batch);
+      }, 400);
+
+      saveTimersRef.current.set(timerKey, timer);
+      syncUnsavedCount();
+    },
+    [enqueueRowPatch, syncUnsavedCount],
+  );
+
+  const promotePhantomRow = useCallback(
+    async (columnKey: string, value: MarketingTrackerCellValue) => {
+      if (!activeSheetId || !canWrite) return;
+      if (value === "" || value === null || value === false) return;
+
+      const localId = createLocalId();
+      const now = new Date().toISOString();
+      const optimistic: MarketingTrackerRow = {
+        id: localId,
+        sheet_id: activeSheetId,
+        position: rowsRef.current.length + 1,
+        values: { [columnKey]: value },
+        created_at: now,
+        updated_at: now,
+      };
+      rowClientKeysRef.current.set(localId, localId);
+      setRows((prev) => [...prev, optimistic]);
+
+      try {
+        const createRes = await adminFetch("/api/admin/marketing-tracker/rows", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sheet_id: activeSheetId }),
+        });
+        const createPayload = (await createRes.json()) as {
+          row?: MarketingTrackerRow;
+          error?: string;
+        };
+        if (!createRes.ok || !createPayload.row) {
+          throw new Error(createPayload.error || "Failed to add row");
+        }
+        const savedRow = createPayload.row;
+        rowClientKeysRef.current.set(savedRow.id, localId);
+
+        const localSnapshot = rowsRef.current.find((r) => r.id === localId);
+        const valuesToPersist = localSnapshot ? localSnapshot.values : { [columnKey]: value };
+
+        setRows((prev) =>
+          prev.map((r) =>
+            r.id === localId ? mergeSavedRowWithLocalValues(savedRow, r) : r,
+          ),
+        );
+        await enqueueRowPatch(savedRow.id, valuesToPersist);
+      } catch (err: unknown) {
+        setRows((prev) => prev.filter((r) => r.id !== localId));
+        setError(err instanceof Error ? err.message : "Failed to add row");
+      }
+    },
+    [activeSheetId, canWrite, enqueueRowPatch],
+  );
+
+  const handleCellChange = useCallback(
+    (rowId: string, columnKey: string, value: MarketingTrackerCellValue) => {
+      if (!canWrite) return;
+      if (isPhantomRowId(rowId)) {
+        void promotePhantomRow(columnKey, value);
+        return;
+      }
+      setRows((prev) =>
+        prev.map((row) =>
+          row.id === rowId ? { ...row, values: { ...row.values, [columnKey]: value } } : row,
+        ),
+      );
+      if (!isLocalId(rowId)) {
+        scheduleCellSave(rowId, columnKey, value);
+      }
+    },
+    [canWrite, promotePhantomRow, scheduleCellSave],
+  );
+
+  const handleInsertRow = useCallback(
+    async (opts?: { afterRowId?: string; atStart?: boolean; expandOnMobile?: boolean }) => {
+      if (!activeSheetId || !canWrite) return;
+      setError(null);
+      try {
+        const res = await adminFetch("/api/admin/marketing-tracker/rows", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sheet_id: activeSheetId,
+            after_row_id: opts?.afterRowId ?? null,
+            at_start: Boolean(opts?.atStart),
+          }),
+        });
+        const payload = (await res.json()) as { row?: MarketingTrackerRow; error?: string };
+        if (!res.ok || !payload.row) {
+          throw new Error(payload.error || "Failed to add row");
+        }
+        const created = payload.row;
+        setRows((prev) => {
+          if (opts?.atStart) {
+            return [created, ...prev.map((r) => ({ ...r, position: r.position + 1 }))];
+          }
+          if (opts?.afterRowId) {
+            const idx = prev.findIndex((r) => r.id === opts.afterRowId);
+            if (idx >= 0) {
+              const next = [...prev];
+              next.splice(idx + 1, 0, created);
+              return next;
+            }
+          }
+          return [...prev, created];
+        });
+        setFocusRowId(created.id);
+        if (opts?.expandOnMobile) {
+          setExpandedMobileRowId(created.id);
+        }
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Failed to add row");
+      }
+    },
+    [activeSheetId, canWrite],
+  );
+
+  const handleColdCallSave = useCallback(
+    async (values: Record<string, MarketingTrackerCellValue>): Promise<boolean> => {
+      if (!activeSheetId || !canWrite) return false;
+      setColdCallSaving(true);
+      setError(null);
+      try {
+        const createRes = await adminFetch("/api/admin/marketing-tracker/rows", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sheet_id: activeSheetId, at_start: true }),
+        });
+        const createPayload = (await createRes.json()) as {
+          row?: MarketingTrackerRow;
+          error?: string;
+        };
+        if (!createRes.ok || !createPayload.row) {
+          throw new Error(createPayload.error || "Failed to create row");
+        }
+        const created = createPayload.row;
+        const patchRes = await adminFetch(`/api/admin/marketing-tracker/rows/${created.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ values }),
+        });
+        const patchPayload = (await patchRes.json()) as {
+          row?: MarketingTrackerRow;
+          error?: string;
+        };
+        if (!patchRes.ok || !patchPayload.row) {
+          throw new Error(patchPayload.error || "Failed to save row values");
+        }
+        const saved = patchPayload.row;
+        setRows((prev) => [saved, ...prev.map((r) => ({ ...r, position: r.position + 1 }))]);
+        return true;
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Failed to save row");
+        return false;
+      } finally {
+        setColdCallSaving(false);
+      }
+    },
+    [activeSheetId, canWrite],
+  );
+
+  const handleColumnResize = useCallback((columnId: string, nextWidth: number) => {
+    setColumnWidths((prev) => ({ ...prev, [columnId]: nextWidth }));
+    const prevTimer = widthTimersRef.current.get(columnId);
+    if (prevTimer) clearTimeout(prevTimer);
+    const timer = setTimeout(() => {
+      widthTimersRef.current.delete(columnId);
+      void adminFetch(`/api/admin/marketing-tracker/columns/${columnId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ width_px: nextWidth }),
+      });
+    }, 300);
+    widthTimersRef.current.set(columnId, timer);
+  }, []);
+
+  const handleColumnRename = useCallback(async (columnId: string, nextLabel: string) => {
+    setColumns((prev) => prev.map((c) => (c.id === columnId ? { ...c, label: nextLabel } : c)));
+    const res = await adminFetch(`/api/admin/marketing-tracker/columns/${columnId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label: nextLabel }),
+    });
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      setError(payload.error || "Failed to rename column");
+    }
+  }, []);
+
+  const handleAddColumn = async () => {
+    const label = newColLabel.trim();
+    if (!label || !activeSheetId) return;
+    setSavingCol(true);
+    setError(null);
+    try {
+      const res = await adminFetch("/api/admin/marketing-tracker/columns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet_id: activeSheetId,
+          label,
+          column_type: newColType,
+        }),
+      });
+      const payload = (await res.json()) as {
+        column?: MarketingTrackerColumn;
+        error?: string;
+      };
+      if (!res.ok || !payload.column) {
+        throw new Error(payload.error || "Failed to add column");
+      }
+      const created = payload.column;
+      setColumns((prev) => [...prev, created]);
+      setColumnWidths((prev) => ({ ...prev, [created.id]: resolveColumnWidthPx(created) }));
+      setNewColLabel("");
+      setNewColType("text");
+      setAddColOpen(false);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to add column");
+    } finally {
+      setSavingCol(false);
+    }
+  };
+
+  const handleAddSheet = async () => {
+    setSavingSheet(true);
+    setError(null);
+    try {
+      await flushPendingSaves();
+      const res = await adminFetch("/api/admin/marketing-tracker/sheets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newSheetName.trim() || undefined }),
+      });
+      const payload = (await res.json()) as {
+        sheet?: MarketingTrackerSheet;
+        error?: string;
+      };
+      if (!res.ok || !payload.sheet) {
+        throw new Error(payload.error || "Failed to create sheet");
+      }
+      const created = payload.sheet;
+      setSheets((prev) => [...prev, created]);
+      setActiveSheetId(created.id);
+      setColumns([]);
+      setRows([]);
+      setColumnWidths({});
+      setSearch("");
+      setNewSheetName("");
+      setAddSheetOpen(false);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to create sheet");
+    } finally {
+      setSavingSheet(false);
+    }
+  };
+
+  const handleSwitchSheet = async (sheetId: string) => {
+    if (sheetId === activeSheetId) return;
+    const draft = readColdCallDraft(activeSheetId);
+    if (Object.keys(draft).length > 0 && !window.confirm("Switch sheet and discard mobile draft?")) {
+      return;
+    }
+    clearColdCallDraft(activeSheetId);
+    await flushPendingSaves();
+    setSearch("");
+    setExpandedMobileRowId(null);
+    await loadWorkspace(sheetId);
+  };
+
+  const handleCommitSheetRename = async (sheetId: string) => {
+    const trimmed = renameSheetDraft.trim();
+    setRenamingSheetId(null);
+    const current = sheets.find((s) => s.id === sheetId);
+    if (!trimmed || !current || trimmed === current.name) return;
+
+    setSheets((prev) => prev.map((s) => (s.id === sheetId ? { ...s, name: trimmed } : s)));
+    const res = await adminFetch(`/api/admin/marketing-tracker/sheets/${sheetId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: trimmed }),
+    });
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      setError(payload.error || "Failed to rename sheet");
+      setSheets((prev) => prev.map((s) => (s.id === sheetId ? current : s)));
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      if (pendingDelete.kind === "row") {
+        const res = await adminFetch(`/api/admin/marketing-tracker/rows/${pendingDelete.id}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          const payload = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(payload.error || "Failed to delete row");
+        }
+        setRows((prev) => prev.filter((r) => r.id !== pendingDelete.id));
+        if (expandedMobileRowId === pendingDelete.id) setExpandedMobileRowId(null);
+      } else if (pendingDelete.kind === "column") {
+        const col = columns.find((c) => c.id === pendingDelete.id);
+        const res = await adminFetch(`/api/admin/marketing-tracker/columns/${pendingDelete.id}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          const payload = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(payload.error || "Failed to delete column");
+        }
+        setColumns((prev) => prev.filter((c) => c.id !== pendingDelete.id));
+        if (col) {
+          setRows((prev) =>
+            prev.map((r) => ({ ...r, values: stripColumnKeyFromValues(r.values, col.key) })),
+          );
+        }
+      } else if (pendingDelete.kind === "sheet") {
+        const res = await adminFetch(`/api/admin/marketing-tracker/sheets/${pendingDelete.id}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          const payload = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(payload.error || "Failed to delete sheet");
+        }
+        const remaining = sheets.filter((s) => s.id !== pendingDelete.id);
+        setSheets(remaining);
+        if (activeSheetId === pendingDelete.id && remaining[0]) {
+          await loadWorkspace(remaining[0].id);
+        }
+      }
+      setPendingDelete(null);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Delete failed");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((row) =>
+      columns.some((col) => cellDisplayValue(col, row.values[col.key]).toLowerCase().includes(q)),
+    );
+  }, [rows, columns, search]);
+
+  const analytics = useMemo(() => computeSheetAnalytics(columns, rows), [columns, rows]);
+
+  if (!permsLoading && !canRead) {
+    return (
+      <AdminShell>
+        <AdminPageHeader title="Marketing Tracker" />
+        <AdminErrorAlert message="You need marketing_tracker:read permission to view this page." />
+      </AdminShell>
+    );
+  }
+
+  return (
+    <AdminShell>
+      <AdminPageHeader
+        title="Marketing Tracker"
+        actions={
+          canWrite ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAddColOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-text-primary hover:bg-muted"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Column
+              </button>
+              <button
+                type="button"
+                disabled={columns.length === 0}
+                onClick={() => {
+                  if (typeof window !== "undefined" && window.innerWidth < 768 && mobileMode === "cold_call") {
+                    setColdCallOpen(true);
+                  } else {
+                    void handleInsertRow({
+                      atStart: typeof window !== "undefined" && window.innerWidth < 768,
+                      expandOnMobile: true,
+                    });
+                  }
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add row
+              </button>
+            </div>
+          ) : null
+        }
+      />
+
+      <div className="space-y-4 pb-16">
+        {error ? <AdminErrorAlert message={error} /> : null}
+
+        {unsavedCount > 0 ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+            Saving changes ({unsavedCount} pending)… keep this tab open until done.
+          </div>
+        ) : null}
+
+        {!loading && columns.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <AdminStatCard title="Total rows" value={String(analytics.total)} />
+            {analytics.hasContacted ? (
+              <>
+                <AdminStatCard
+                  title="Contacted"
+                  value={`${analytics.contacted} (${analytics.contactRate}%)`}
+                />
+                <AdminStatCard title="Pending contact" value={String(analytics.pendingContact)} />
+              </>
+            ) : null}
+            {analytics.hasOnboarded ? (
+              <AdminStatCard
+                title="Onboarded"
+                value={`${analytics.onboarded} (${analytics.onboardRate}%)`}
+              />
+            ) : null}
+            {analytics.hasAssignee ? (
+              <AdminStatCard title="Unassigned" value={String(analytics.unassigned)} />
+            ) : null}
+          </div>
+        ) : null}
+
+        {!loading && analytics.hasAssignee && analytics.assignees.length > 0 ? (
+          <AssigneeBreakdownPanel assignees={analytics.assignees} />
+        ) : null}
+
+        {!loading && columns.length > 0 ? (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="w-full sm:max-w-xs">
+              <AdminSearchInput
+                value={search}
+                onChange={setSearch}
+                placeholder="Search rows…"
+              />
+            </div>
+            {canWrite ? (
+              <MobileAddLeadModePicker
+                mode={mobileMode}
+                onChange={(next) => {
+                  setMobileMode(next);
+                  writeMobileAddLeadMode(next);
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null}
+
+        {loading ? (
+          <AdminLoadingRow label="Loading sheet…" />
+        ) : columns.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-16 text-center">
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-muted text-text-secondary">
+              <Table2 className="h-5 w-5" />
+            </div>
+            <h2 className="font-heading text-base font-semibold text-text-primary">
+              Blank sheet
+            </h2>
+            <p className="mt-1 max-w-sm text-sm text-text-secondary">
+              Add your first column to start entering rows.
+            </p>
+            {canWrite ? (
+              <button
+                type="button"
+                onClick={() => setAddColOpen(true)}
+                className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-medium text-white hover:bg-primary/90"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add column
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            <div className="hidden overflow-hidden rounded-xl border border-border bg-card shadow-sm md:block">
+              <div className="max-h-[calc(100vh-19rem)] overflow-auto">
+                <table className="w-max min-w-full table-fixed border-collapse">
+                  <thead className="sticky top-0 z-20">
+                    <tr>
+                      <th className="sticky left-0 z-30 w-9 min-w-9 border-b border-r border-border bg-muted px-1 py-2 text-center text-[11px] font-semibold text-text-secondary">
+                        #
+                      </th>
+                      {columns.map((column, colIndex) => (
+                        <ColumnHeader
+                          key={column.id}
+                          column={column}
+                          widthPx={columnWidths[column.id] ?? resolveColumnWidthPx(column)}
+                          sticky={colIndex === 0}
+                          canWrite={canWrite}
+                          onResize={handleColumnResize}
+                          onRename={(id, label) => void handleColumnRename(id, label)}
+                          onDelete={(c) =>
+                            setPendingDelete({ kind: "column", id: c.id, label: c.label })
+                          }
+                        />
+                      ))}
+                      {canWrite ? (
+                        <th className="w-10 min-w-10 border-b border-border bg-muted/60 px-1 py-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => setAddColOpen(true)}
+                            title="Add column"
+                            aria-label="Add column"
+                            className="inline-flex h-6 w-6 items-center justify-center rounded text-text-secondary hover:bg-background hover:text-text-primary"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </th>
+                      ) : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRows.map((row, rowIndex) => (
+                      <tr
+                        key={getRowClientKey(row.id)}
+                        className="group border-b border-border last:border-b-0 hover:bg-muted/20"
+                      >
+                        <td className="sticky left-0 z-10 w-9 border-r border-border bg-card px-1 text-center text-xs tabular-nums text-text-secondary">
+                          <div className="relative flex h-9 items-center justify-center">
+                            <span className={cn(canWrite && "group-hover:hidden")}>
+                              {rowIndex + 1}
+                            </span>
+                            {canWrite ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleInsertRow({ afterRowId: row.id })}
+                                title="Insert row below"
+                                aria-label="Insert row below"
+                                className="hidden h-6 w-6 items-center justify-center rounded text-primary hover:bg-primary/10 group-hover:inline-flex"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                        {columns.map((column, colIndex) => {
+                          const widthPx = columnWidths[column.id] ?? resolveColumnWidthPx(column);
+                          return (
+                            <td
+                              key={column.id}
+                              style={{ width: widthPx, minWidth: widthPx, maxWidth: widthPx }}
+                              className={cn(
+                                "border-r border-border p-0 align-top",
+                                colIndex === 0 &&
+                                  "sticky left-9 z-10 bg-card shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
+                              )}
+                            >
+                              <TrackerCellEditor
+                                column={column}
+                                value={row.values[column.key]}
+                                disabled={!canWrite}
+                                autoFocus={focusRowId === row.id && colIndex === 0}
+                                onChange={(val) => handleCellChange(row.id, column.key, val)}
+                                onBlur={() => {
+                                  if (focusRowId === row.id) setFocusRowId(null);
+                                }}
+                              />
+                            </td>
+                          );
+                        })}
+                        {canWrite ? (
+                          <td className="w-10 px-1 text-center align-middle">
+                            <button
+                              type="button"
+                              onClick={() => setPendingDelete({ kind: "row", id: row.id })}
+                              aria-label="Delete row"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded text-text-secondary opacity-0 transition-opacity hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        ) : null}
+                      </tr>
+                    ))}
+
+                    {canWrite && !search.trim() ? (
+                      <tr className="bg-muted/10">
+                        <td className="sticky left-0 z-10 w-9 border-r border-border bg-card px-1 text-center text-xs text-text-secondary">
+                          +
+                        </td>
+                        {columns.map((column, colIndex) => {
+                          const widthPx = columnWidths[column.id] ?? resolveColumnWidthPx(column);
+                          return (
+                            <td
+                              key={column.id}
+                              style={{ width: widthPx, minWidth: widthPx, maxWidth: widthPx }}
+                              className={cn(
+                                "border-r border-border p-0 align-top",
+                                colIndex === 0 &&
+                                  "sticky left-9 z-10 bg-card shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
+                              )}
+                            >
+                              <TrackerCellEditor
+                                column={column}
+                                value={undefined}
+                                disabled={!canWrite}
+                                onChange={(val) => handleCellChange(PHANTOM_ROW_ID, column.key, val)}
+                              />
+                            </td>
+                          );
+                        })}
+                        <td className="w-10" />
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <MobileLeadCards
+              columns={columns}
+              rows={filteredRows}
+              canWrite={canWrite}
+              expandedRowId={expandedMobileRowId}
+              onToggleExpand={(rowId) =>
+                setExpandedMobileRowId((prev) => (prev === rowId ? null : rowId))
+              }
+              onCellChange={handleCellChange}
+              onDeleteRow={(rowId) => setPendingDelete({ kind: "row", id: rowId })}
+            />
+          </>
+        )}
+      </div>
+
+      {/* Bottom sheet tabs */}
+      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 px-4 py-2 backdrop-blur lg:left-64">
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          {sheets.map((sheet) => {
+            const active = sheet.id === activeSheetId;
+            const renaming = renamingSheetId === sheet.id;
+            return (
+              <div
+                key={sheet.id}
+                className={cn(
+                  "group inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
+                  active
+                    ? "border-primary/40 bg-primary/10 text-primary"
+                    : "border-border bg-background text-text-secondary hover:bg-muted hover:text-text-primary",
+                )}
+              >
+                {renaming ? (
+                  <input
+                    type="text"
+                    value={renameSheetDraft}
+                    autoFocus
+                    onChange={(e) => setRenameSheetDraft(e.target.value)}
+                    onBlur={() => void handleCommitSheetRename(sheet.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void handleCommitSheetRename(sheet.id);
+                      if (e.key === "Escape") setRenamingSheetId(null);
+                    }}
+                    className="w-28 rounded border border-primary bg-card px-1.5 py-0.5 text-xs text-text-primary focus:outline-none"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleSwitchSheet(sheet.id)}
+                    onDoubleClick={() => {
+                      if (!canWrite) return;
+                      setRenamingSheetId(sheet.id);
+                      setRenameSheetDraft(sheet.name);
+                    }}
+                    className="max-w-36 truncate"
+                  >
+                    {sheet.name}
+                  </button>
+                )}
+                {canWrite && !renaming ? (
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenamingSheetId(sheet.id);
+                        setRenameSheetDraft(sheet.name);
+                      }}
+                      aria-label={`Rename ${sheet.name}`}
+                      className="rounded p-0.5 opacity-60 hover:bg-background hover:opacity-100"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                    {sheets.length > 1 ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingDelete({ kind: "sheet", id: sheet.id, name: sheet.name })
+                        }
+                        aria-label={`Delete ${sheet.name}`}
+                        className="rounded p-0.5 opacity-60 hover:bg-red-50 hover:text-red-600 hover:opacity-100"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+          {canWrite ? (
+            <button
+              type="button"
+              onClick={() => {
+                setNewSheetName(`Sheet ${sheets.length + 1}`);
+                setAddSheetOpen(true);
+              }}
+              aria-label="Add sheet"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-dashed border-border text-text-secondary hover:bg-muted hover:text-text-primary"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Add column modal */}
+      <AdminModal
+        open={addColOpen}
+        title="Add column"
+        onClose={() => setAddColOpen(false)}
+        footer={
+          <AdminModalFooter
+            onCancel={() => setAddColOpen(false)}
+            onSave={() => void handleAddColumn()}
+            saving={savingCol}
+            disabled={!newColLabel.trim()}
+            saveLabel="Add column"
+          />
+        }
+      >
+        <div className="space-y-4">
+          <label className="block space-y-1.5 text-sm">
+            <span className="font-medium text-text-primary">Column name</span>
+            <input
+              type="text"
+              value={newColLabel}
+              autoFocus
+              placeholder="e.g. Gym Name, Phone, Contacted"
+              onChange={(e) => setNewColLabel(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && newColLabel.trim()) void handleAddColumn();
+              }}
+              className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/40"
+            />
+          </label>
+          <div className="space-y-1.5 text-sm">
+            <span className="block font-medium text-text-primary">Type</span>
+            <div className="grid grid-cols-3 gap-2">
+              {COLUMN_TYPE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setNewColType(opt.value)}
+                  className={cn(
+                    "h-10 rounded-lg border text-xs font-medium transition-colors",
+                    newColType === opt.value
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-background text-text-secondary hover:bg-muted",
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </AdminModal>
+
+      {/* Add sheet modal */}
+      <AdminModal
+        open={addSheetOpen}
+        title="New sheet"
+        onClose={() => setAddSheetOpen(false)}
+        footer={
+          <AdminModalFooter
+            onCancel={() => setAddSheetOpen(false)}
+            onSave={() => void handleAddSheet()}
+            saving={savingSheet}
+            saveLabel="Create sheet"
+          />
+        }
+      >
+        <label className="block space-y-1.5 text-sm">
+          <span className="font-medium text-text-primary">Sheet name</span>
+          <input
+            type="text"
+            value={newSheetName}
+            autoFocus
+            placeholder={`Sheet ${sheets.length + 1}`}
+            onChange={(e) => setNewSheetName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleAddSheet();
+            }}
+            className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/40"
+          />
+        </label>
+      </AdminModal>
+
+      {/* Delete confirmation modal */}
+      <AdminModal
+        open={pendingDelete !== null}
+        title={
+          pendingDelete?.kind === "sheet"
+            ? "Delete sheet"
+            : pendingDelete?.kind === "column"
+              ? "Delete column"
+              : "Delete row"
+        }
+        onClose={() => setPendingDelete(null)}
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setPendingDelete(null)}
+              className="inline-flex h-10 items-center justify-center rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void handleConfirmDelete()}
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </button>
+          </div>
+        }
+      >
+        <p className="text-sm text-text-secondary">
+          {pendingDelete?.kind === "sheet"
+            ? `Delete sheet "${pendingDelete.name}" and all of its columns and rows? This cannot be undone.`
+            : pendingDelete?.kind === "column"
+              ? `Delete column "${pendingDelete.label}" and remove its values from all rows in this sheet?`
+              : "Delete this row? This cannot be undone."}
+        </p>
+      </AdminModal>
+
+      <MobileColdCallLeadFlow
+        open={coldCallOpen}
+        sheetId={activeSheetId}
+        columns={columns}
+        rows={rows}
+        saving={coldCallSaving}
+        onClose={() => setColdCallOpen(false)}
+        onSave={handleColdCallSave}
+      />
+    </AdminShell>
+  );
+}

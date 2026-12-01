@@ -38,6 +38,7 @@ import {
   Receipt,
   Scale,
   Settings,
+  Table2,
   Trophy,
   Smartphone,
   ScrollText,
@@ -283,6 +284,12 @@ const networkItems: NavItem[] = [
   { href: "/admin/reports", label: "Reports", icon: Flag, visible: (can) => can("reports:read") },
   { href: "/admin/messages", label: "Messages", icon: MessagesSquare, visible: (can) => can("messages:read") },
   { href: "/admin/notifications", label: "Notifications", icon: Bell, visible: (can) => can("notifications:read") },
+  {
+    href: "/admin/marketing-tracker",
+    label: "Marketing Tracker",
+    icon: Table2,
+    visible: (can) => can("marketing_tracker:read"),
+  },
 ];
 
 const systemItems: NavItem[] = [
