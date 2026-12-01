@@ -9,7 +9,6 @@ import {
   AdminModal,
   AdminModalFooter,
   AdminSearchInput,
-  AdminShell,
   AdminStatCard,
 } from "@/components/admin-layout";
 import { adminFetch } from "@/lib/hooks";
@@ -457,6 +456,7 @@ export default function MarketingTrackerPage() {
   const [deleting, setDeleting] = useState(false);
 
   const [mobileMode, setMobileMode] = useState<MobileAddLeadMode>("cold_call");
+  const [mobileView, setMobileView] = useState<"sheet" | "cards">("sheet");
   const [coldCallOpen, setColdCallOpen] = useState(false);
   const [coldCallSaving, setColdCallSaving] = useState(false);
   const [expandedMobileRowId, setExpandedMobileRowId] = useState<string | null>(null);
@@ -862,17 +862,25 @@ export default function MarketingTrackerPage() {
       });
       const payload = (await res.json()) as {
         sheet?: MarketingTrackerSheet;
+        columns?: MarketingTrackerColumn[];
+        rows?: MarketingTrackerRow[];
         error?: string;
       };
       if (!res.ok || !payload.sheet) {
         throw new Error(payload.error || "Failed to create sheet");
       }
       const created = payload.sheet;
+      const nextCols = payload.columns ?? [];
+      const nextRows = payload.rows ?? [];
+      const widthMap: Record<string, number> = {};
+      for (const col of nextCols) {
+        widthMap[col.id] = resolveColumnWidthPx(col);
+      }
       setSheets((prev) => [...prev, created]);
       setActiveSheetId(created.id);
-      setColumns([]);
-      setRows([]);
-      setColumnWidths({});
+      setColumns(nextCols);
+      setRows(nextRows);
+      setColumnWidths(widthMap);
       setSearch("");
       setNewSheetName("");
       setAddSheetOpen(false);
@@ -979,15 +987,15 @@ export default function MarketingTrackerPage() {
 
   if (!permsLoading && !canRead) {
     return (
-      <AdminShell>
+      <>
         <AdminPageHeader title="Marketing Tracker" />
         <AdminErrorAlert message="You need marketing_tracker:read permission to view this page." />
-      </AdminShell>
+      </>
     );
   }
 
   return (
-    <AdminShell>
+    <>
       <AdminPageHeader
         title="Marketing Tracker"
         actions={
@@ -1070,15 +1078,34 @@ export default function MarketingTrackerPage() {
                 placeholder="Search rows…"
               />
             </div>
-            {canWrite ? (
-              <MobileAddLeadModePicker
-                mode={mobileMode}
-                onChange={(next) => {
-                  setMobileMode(next);
-                  writeMobileAddLeadMode(next);
-                }}
-              />
-            ) : null}
+            <div className="flex items-center justify-between gap-2 md:hidden">
+              <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
+                {(["sheet", "cards"] as const).map((view) => (
+                  <button
+                    key={view}
+                    type="button"
+                    onClick={() => setMobileView(view)}
+                    className={cn(
+                      "rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors",
+                      mobileView === view
+                        ? "bg-card text-text-primary shadow-sm"
+                        : "text-text-secondary hover:text-text-primary",
+                    )}
+                  >
+                    {view}
+                  </button>
+                ))}
+              </div>
+              {canWrite && mobileView === "cards" ? (
+                <MobileAddLeadModePicker
+                  mode={mobileMode}
+                  onChange={(next) => {
+                    setMobileMode(next);
+                    writeMobileAddLeadMode(next);
+                  }}
+                />
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -1108,7 +1135,12 @@ export default function MarketingTrackerPage() {
           </div>
         ) : (
           <>
-            <div className="hidden overflow-hidden rounded-xl border border-border bg-card shadow-sm md:block">
+            <div
+              className={cn(
+                "overflow-hidden rounded-xl border border-border bg-card shadow-sm",
+                mobileView === "cards" ? "hidden md:block" : "block",
+              )}
+            >
               <div className="max-h-[calc(100vh-19rem)] overflow-auto">
                 <table className="w-max min-w-full table-fixed border-collapse">
                   <thead className="sticky top-0 z-20">
@@ -1243,17 +1275,19 @@ export default function MarketingTrackerPage() {
               </div>
             </div>
 
-            <MobileLeadCards
-              columns={columns}
-              rows={filteredRows}
-              canWrite={canWrite}
-              expandedRowId={expandedMobileRowId}
-              onToggleExpand={(rowId) =>
-                setExpandedMobileRowId((prev) => (prev === rowId ? null : rowId))
-              }
-              onCellChange={handleCellChange}
-              onDeleteRow={(rowId) => setPendingDelete({ kind: "row", id: rowId })}
-            />
+            {mobileView === "cards" ? (
+              <MobileLeadCards
+                columns={columns}
+                rows={filteredRows}
+                canWrite={canWrite}
+                expandedRowId={expandedMobileRowId}
+                onToggleExpand={(rowId) =>
+                  setExpandedMobileRowId((prev) => (prev === rowId ? null : rowId))
+                }
+                onCellChange={handleCellChange}
+                onDeleteRow={(rowId) => setPendingDelete({ kind: "row", id: rowId })}
+              />
+            ) : null}
           </>
         )}
       </div>
@@ -1479,6 +1513,6 @@ export default function MarketingTrackerPage() {
         onClose={() => setColdCallOpen(false)}
         onSave={handleColdCallSave}
       />
-    </AdminShell>
+    </>
   );
 }
