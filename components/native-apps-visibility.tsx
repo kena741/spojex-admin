@@ -145,8 +145,6 @@ export function NativeAppsVisibility({ canEdit }: { canEdit: boolean }) {
           ))}
         </ol>
       ) : null}
-      {!canEdit ? (
-      ) : null}
     </section>
   );
 }

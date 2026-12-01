@@ -404,8 +404,7 @@ export default function SoundLibraryPage() {
                 }}
               />
             </>
-          ) : (
-          )}
+          ) : null}
           <div className="md:col-span-2 flex flex-wrap justify-end gap-2 pt-2">
             <button
               type="button"

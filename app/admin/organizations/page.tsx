@@ -909,8 +909,7 @@ export default function OrganizationsPage() {
                 {selectedOwner.email ? ` · ${selectedOwner.email}` : ""}
                 {selectedOwner.role ? ` · ${selectedOwner.role}` : ""}
               </p>
-            ) : (
-            )}
+            ) : null}
             {ownerPassword ? (
               <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
                 New login created. Password: <span className="font-mono">{ownerPassword}</span>

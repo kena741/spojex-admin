@@ -380,7 +380,7 @@ export async function POST(request: Request) {
 }
 
 async function finalizeGymCreate(args: {
-  client: { from: (table: string) => any; rpc: (fn: string, params: object) => any };
+  client: { from: (table: string) => any; rpc: (fn: string, params: Record<string, unknown>) => any };
   gym: Record<string, unknown> | null;
   ownerUserId: string;
   ownerName: string;

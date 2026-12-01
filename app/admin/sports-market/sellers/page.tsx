@@ -165,8 +165,6 @@ export default function SportsMarketSellersPage() {
         title={`Revoke ${revoking?.user.name ?? "seller"}`}
         label="Reason (sent to the seller)"
         saveLabel="Revoke access"
-        extra={
-        }
         onClose={() => setRevoking(null)}
         onSubmit={async (reason) => {
           await smPost(`/sellers/${revoking!.user_id}/revoke`, { reason });
