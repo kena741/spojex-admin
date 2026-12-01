@@ -440,7 +440,7 @@ export function MobileColdCallLeadFlow({
         role="dialog"
         aria-modal="true"
         aria-label="Add row"
-        className="relative flex max-h-[92vh] w-full flex-col rounded-t-2xl border border-border bg-card shadow-xl"
+        className="relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl border border-border bg-card shadow-xl"
       >
         <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3.5">
           <div>
@@ -456,7 +456,7 @@ export function MobileColdCallLeadFlow({
           <button
             type="button"
             onClick={handleClose}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-text-secondary hover:bg-muted"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-secondary hover:bg-muted"
             aria-label="Close"
           >
             <X className="h-4 w-4" />
@@ -485,7 +485,7 @@ export function MobileColdCallLeadFlow({
           ))}
         </div>
 
-        <div className="shrink-0 space-y-2 border-t border-border bg-card px-4 py-3">
+        <div className="shrink-0 space-y-2 border-t border-border bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {telUrl || waUrl ? (
             <div className="grid grid-cols-2 gap-2">
               {telUrl ? (

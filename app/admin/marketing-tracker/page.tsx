@@ -85,14 +85,14 @@ function TrackerCellEditor({
 }) {
   if (column.column_type === "boolean") {
     return (
-      <div className="flex h-full min-h-9 items-center justify-center px-2">
+      <div className="flex h-full min-h-11 items-center justify-center px-2 md:min-h-9">
         <input
           type="checkbox"
           checked={value === true}
           disabled={disabled}
           aria-label={column.label}
           onChange={(e) => onChange(e.target.checked)}
-          className="h-4 w-4 cursor-pointer rounded border-border accent-primary disabled:cursor-not-allowed"
+          className="h-5 w-5 cursor-pointer rounded border-border accent-primary disabled:cursor-not-allowed md:h-4 md:w-4"
         />
       </div>
     );
@@ -108,7 +108,7 @@ function TrackerCellEditor({
         aria-label={column.label}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
-        className="h-9 w-full bg-transparent px-2.5 text-sm text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed"
+        className="h-11 w-full bg-transparent px-2.5 text-base text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:h-9 md:text-sm"
       />
     );
   }
@@ -124,7 +124,7 @@ function TrackerCellEditor({
         aria-label={column.label}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
-        className="block min-h-9 w-full resize-y bg-transparent px-2.5 py-2 text-sm text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed"
+        className="block min-h-11 w-full resize-y bg-transparent px-2.5 py-2.5 text-base text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:min-h-9 md:py-2 md:text-sm"
       />
     );
   }
@@ -138,7 +138,7 @@ function TrackerCellEditor({
       aria-label={column.label}
       onChange={(e) => onChange(e.target.value)}
       onBlur={onBlur}
-      className="h-9 w-full bg-transparent px-2.5 text-sm text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed"
+      className="h-11 w-full bg-transparent px-2.5 text-base text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:h-9 md:text-sm"
     />
   );
 }
@@ -198,7 +198,7 @@ function ColumnHeader({
       style={{ width: widthPx, minWidth: widthPx, maxWidth: widthPx }}
       className={cn(
         "group relative border-b border-r border-border bg-muted/60 px-2.5 py-2 text-left text-xs font-semibold text-text-secondary select-none",
-        sticky && "sticky left-9 z-20 bg-muted shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]",
+        sticky && "md:sticky md:left-9 md:z-20 md:bg-muted md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]",
       )}
     >
       <div className="flex items-center justify-between gap-1">
@@ -216,7 +216,7 @@ function ColumnHeader({
                 setEditing(false);
               }
             }}
-            className="h-6 w-full rounded border border-primary bg-card px-1.5 text-xs font-semibold text-text-primary focus:outline-none"
+            className="h-7 w-full rounded border border-primary bg-card px-1.5 text-base font-semibold text-text-primary focus:outline-none md:h-6 md:text-xs"
           />
         ) : (
           <span
@@ -230,22 +230,22 @@ function ColumnHeader({
           </span>
         )}
         {canWrite && !editing ? (
-          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
             <button
               type="button"
               onClick={() => setEditing(true)}
               aria-label={`Rename ${column.label}`}
-              className="rounded p-0.5 text-text-secondary hover:bg-background hover:text-text-primary"
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-background hover:text-text-primary md:h-5 md:w-5"
             >
-              <Pencil className="h-3 w-3" />
+              <Pencil className="h-3.5 w-3.5 md:h-3 md:w-3" />
             </button>
             <button
               type="button"
               onClick={() => onDelete(column)}
               aria-label={`Delete ${column.label}`}
-              className="rounded p-0.5 text-text-secondary hover:bg-red-50 hover:text-red-600"
+              className="inline-flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-red-50 hover:text-red-600 md:h-5 md:w-5"
             >
-              <Trash2 className="h-3 w-3" />
+              <Trash2 className="h-3.5 w-3.5 md:h-3 md:w-3" />
             </button>
           </div>
         ) : null}
@@ -256,7 +256,7 @@ function ColumnHeader({
           role="separator"
           aria-orientation="vertical"
           aria-label={`Resize ${column.label}`}
-          className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40"
+          className="absolute right-0 top-0 hidden h-full w-1.5 cursor-col-resize hover:bg-primary/40 md:block"
         />
       ) : null}
     </th>
@@ -357,8 +357,13 @@ function MobileLeadCards({
         const expanded = expandedRowId === row.id;
         const titleText = titleCol ? cellDisplayValue(titleCol, row.values[titleCol.key]) : "";
         return (
-          <div key={row.id} className="rounded-xl border border-border bg-card shadow-sm">
-            <div className="flex items-start justify-between gap-2 p-3.5">
+          <div key={row.id} className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+            <button
+              type="button"
+              onClick={() => onToggleExpand(row.id)}
+              aria-expanded={expanded}
+              className="flex min-h-14 w-full items-center justify-between gap-3 p-3.5 text-left transition-colors active:bg-muted/50"
+            >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-text-primary">
                   {titleText || `Row #${index + 1}`}
@@ -377,16 +382,12 @@ function MobileLeadCards({
                   </div>
                 ) : null}
               </div>
-              <button
-                type="button"
-                onClick={() => onToggleExpand(row.id)}
-                className="shrink-0 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-text-primary hover:bg-muted"
-              >
+              <span className="inline-flex min-h-9 shrink-0 items-center rounded-lg border border-border bg-background px-3 text-xs font-medium text-text-primary">
                 {expanded ? "Done" : canWrite ? "Edit" : "View"}
-              </button>
-            </div>
+              </span>
+            </button>
             {expanded ? (
-              <div className="space-y-3 border-t border-border px-3.5 py-3">
+              <div className="space-y-3 border-t border-border px-3.5 py-3.5">
                 {columns.map((column) => (
                   <div key={column.id} className="space-y-1">
                     <label className="block text-xs font-medium text-text-secondary">
@@ -407,7 +408,7 @@ function MobileLeadCards({
                     <button
                       type="button"
                       onClick={() => onDeleteRow(row.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700 hover:bg-red-100"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Delete row
@@ -1000,11 +1001,11 @@ export default function MarketingTrackerPage() {
         title="Marketing Tracker"
         actions={
           canWrite ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               <button
                 type="button"
                 onClick={() => setAddColOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-text-primary hover:bg-muted"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-text-primary hover:bg-muted sm:min-h-9"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Column
@@ -1022,7 +1023,7 @@ export default function MarketingTrackerPage() {
                     });
                   }
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add row
@@ -1032,7 +1033,7 @@ export default function MarketingTrackerPage() {
         }
       />
 
-      <div className="space-y-4 pb-16">
+      <div className="space-y-4 pb-24 sm:pb-20">
         {error ? <AdminErrorAlert message={error} /> : null}
 
         {unsavedCount > 0 ? (
@@ -1078,15 +1079,15 @@ export default function MarketingTrackerPage() {
                 placeholder="Search rows…"
               />
             </div>
-            <div className="flex items-center justify-between gap-2 md:hidden">
-              <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
+            <div className="flex flex-col gap-2.5 md:hidden">
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/40 p-1">
                 {(["sheet", "cards"] as const).map((view) => (
                   <button
                     key={view}
                     type="button"
                     onClick={() => setMobileView(view)}
                     className={cn(
-                      "rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors",
+                      "min-h-10 rounded-lg px-3 py-2 text-xs font-semibold capitalize transition-colors",
                       mobileView === view
                         ? "bg-card text-text-primary shadow-sm"
                         : "text-text-secondary hover:text-text-primary",
@@ -1141,7 +1142,7 @@ export default function MarketingTrackerPage() {
                 mobileView === "cards" ? "hidden md:block" : "block",
               )}
             >
-              <div className="max-h-[calc(100vh-19rem)] overflow-auto">
+              <div className="max-h-[65dvh] overflow-auto overscroll-x-contain md:max-h-[calc(100vh-19rem)]">
                 <table className="w-max min-w-full table-fixed border-collapse">
                   <thead className="sticky top-0 z-20">
                     <tr>
@@ -1163,15 +1164,15 @@ export default function MarketingTrackerPage() {
                         />
                       ))}
                       {canWrite ? (
-                        <th className="w-10 min-w-10 border-b border-border bg-muted/60 px-1 py-2 text-center">
+                        <th className="w-11 min-w-11 border-b border-border bg-muted/60 px-1 py-2 text-center md:w-10 md:min-w-10">
                           <button
                             type="button"
                             onClick={() => setAddColOpen(true)}
                             title="Add column"
                             aria-label="Add column"
-                            className="inline-flex h-6 w-6 items-center justify-center rounded text-text-secondary hover:bg-background hover:text-text-primary"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded text-text-secondary hover:bg-background hover:text-text-primary md:h-6 md:w-6"
                           >
-                            <Plus className="h-3.5 w-3.5" />
+                            <Plus className="h-4 w-4 md:h-3.5 md:w-3.5" />
                           </button>
                         </th>
                       ) : null}
@@ -1184,8 +1185,8 @@ export default function MarketingTrackerPage() {
                         className="group border-b border-border last:border-b-0 hover:bg-muted/20"
                       >
                         <td className="sticky left-0 z-10 w-9 border-r border-border bg-card px-1 text-center text-xs tabular-nums text-text-secondary">
-                          <div className="relative flex h-9 items-center justify-center">
-                            <span className={cn(canWrite && "group-hover:hidden")}>
+                          <div className="relative flex h-11 items-center justify-center md:h-9">
+                            <span className={cn(canWrite && "md:group-hover:hidden")}>
                               {rowIndex + 1}
                             </span>
                             {canWrite ? (
@@ -1194,7 +1195,7 @@ export default function MarketingTrackerPage() {
                                 onClick={() => void handleInsertRow({ afterRowId: row.id })}
                                 title="Insert row below"
                                 aria-label="Insert row below"
-                                className="hidden h-6 w-6 items-center justify-center rounded text-primary hover:bg-primary/10 group-hover:inline-flex"
+                                className="hidden h-6 w-6 items-center justify-center rounded text-primary hover:bg-primary/10 md:group-hover:inline-flex"
                               >
                                 <Plus className="h-3.5 w-3.5" />
                               </button>
@@ -1210,7 +1211,7 @@ export default function MarketingTrackerPage() {
                               className={cn(
                                 "border-r border-border p-0 align-top",
                                 colIndex === 0 &&
-                                  "sticky left-9 z-10 bg-card shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
+                                  "md:sticky md:left-9 md:z-10 md:bg-card md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
                               )}
                             >
                               <TrackerCellEditor
@@ -1227,14 +1228,14 @@ export default function MarketingTrackerPage() {
                           );
                         })}
                         {canWrite ? (
-                          <td className="w-10 px-1 text-center align-middle">
+                          <td className="w-11 px-1 text-center align-middle md:w-10">
                             <button
                               type="button"
                               onClick={() => setPendingDelete({ kind: "row", id: row.id })}
                               aria-label="Delete row"
-                              className="inline-flex h-7 w-7 items-center justify-center rounded text-text-secondary opacity-0 transition-opacity hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded text-text-secondary opacity-100 transition-opacity hover:bg-red-50 hover:text-red-600 md:h-7 md:w-7 md:opacity-0 md:group-hover:opacity-100"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4 md:h-3.5 md:w-3.5" />
                             </button>
                           </td>
                         ) : null}
@@ -1255,7 +1256,7 @@ export default function MarketingTrackerPage() {
                               className={cn(
                                 "border-r border-border p-0 align-top",
                                 colIndex === 0 &&
-                                  "sticky left-9 z-10 bg-card shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
+                                  "md:sticky md:left-9 md:z-10 md:bg-card md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
                               )}
                             >
                               <TrackerCellEditor
@@ -1267,7 +1268,7 @@ export default function MarketingTrackerPage() {
                             </td>
                           );
                         })}
-                        <td className="w-10" />
+                        <td className="w-11 md:w-10" />
                       </tr>
                     ) : null}
                   </tbody>
@@ -1292,8 +1293,7 @@ export default function MarketingTrackerPage() {
         )}
       </div>
 
-      {/* Bottom sheet tabs */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 px-4 py-2 backdrop-blur lg:left-64">
+      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-4 lg:left-64">
         <div className="flex items-center gap-1.5 overflow-x-auto">
           {sheets.map((sheet) => {
             const active = sheet.id === activeSheetId;
@@ -1302,7 +1302,7 @@ export default function MarketingTrackerPage() {
               <div
                 key={sheet.id}
                 className={cn(
-                  "group inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
+                  "group inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors md:min-h-8 md:gap-1 md:px-2.5",
                   active
                     ? "border-primary/40 bg-primary/10 text-primary"
                     : "border-border bg-background text-text-secondary hover:bg-muted hover:text-text-primary",
@@ -1319,7 +1319,7 @@ export default function MarketingTrackerPage() {
                       if (e.key === "Enter") void handleCommitSheetRename(sheet.id);
                       if (e.key === "Escape") setRenamingSheetId(null);
                     }}
-                    className="w-28 rounded border border-primary bg-card px-1.5 py-0.5 text-xs text-text-primary focus:outline-none"
+                    className="w-28 rounded border border-primary bg-card px-1.5 py-0.5 text-base text-text-primary focus:outline-none md:text-xs"
                   />
                 ) : (
                   <button
@@ -1330,13 +1330,13 @@ export default function MarketingTrackerPage() {
                       setRenamingSheetId(sheet.id);
                       setRenameSheetDraft(sheet.name);
                     }}
-                    className="max-w-36 truncate"
+                    className="max-w-36 truncate py-0.5"
                   >
                     {sheet.name}
                   </button>
                 )}
                 {canWrite && !renaming ? (
-                  <div className="flex items-center gap-0.5">
+                  <div className={cn("items-center gap-0.5", active ? "flex" : "hidden md:flex")}>
                     <button
                       type="button"
                       onClick={() => {
@@ -1344,9 +1344,9 @@ export default function MarketingTrackerPage() {
                         setRenameSheetDraft(sheet.name);
                       }}
                       aria-label={`Rename ${sheet.name}`}
-                      className="rounded p-0.5 opacity-60 hover:bg-background hover:opacity-100"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded opacity-70 hover:bg-background hover:opacity-100 md:h-5 md:w-5"
                     >
-                      <Pencil className="h-3 w-3" />
+                      <Pencil className="h-3.5 w-3.5 md:h-3 md:w-3" />
                     </button>
                     {sheets.length > 1 ? (
                       <button
@@ -1355,9 +1355,9 @@ export default function MarketingTrackerPage() {
                           setPendingDelete({ kind: "sheet", id: sheet.id, name: sheet.name })
                         }
                         aria-label={`Delete ${sheet.name}`}
-                        className="rounded p-0.5 opacity-60 hover:bg-red-50 hover:text-red-600 hover:opacity-100"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded opacity-70 hover:bg-red-50 hover:text-red-600 hover:opacity-100 md:h-5 md:w-5"
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Trash2 className="h-3.5 w-3.5 md:h-3 md:w-3" />
                       </button>
                     ) : null}
                   </div>
@@ -1373,7 +1373,7 @@ export default function MarketingTrackerPage() {
                 setAddSheetOpen(true);
               }}
               aria-label="Add sheet"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-dashed border-border text-text-secondary hover:bg-muted hover:text-text-primary"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-dashed border-border text-text-secondary hover:bg-muted hover:text-text-primary md:h-8 md:w-8"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -1408,7 +1408,7 @@ export default function MarketingTrackerPage() {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && newColLabel.trim()) void handleAddColumn();
               }}
-              className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/40"
+              className="h-11 w-full rounded-lg border border-border bg-background px-3 text-base text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/40 sm:h-10 sm:text-sm"
             />
           </label>
           <div className="space-y-1.5 text-sm">
@@ -1420,7 +1420,7 @@ export default function MarketingTrackerPage() {
                   type="button"
                   onClick={() => setNewColType(opt.value)}
                   className={cn(
-                    "h-10 rounded-lg border text-xs font-medium transition-colors",
+                    "h-11 rounded-lg border text-xs font-medium transition-colors sm:h-10",
                     newColType === opt.value
                       ? "border-primary bg-primary/10 text-primary"
                       : "border-border bg-background text-text-secondary hover:bg-muted",
@@ -1459,7 +1459,7 @@ export default function MarketingTrackerPage() {
             onKeyDown={(e) => {
               if (e.key === "Enter") void handleAddSheet();
             }}
-            className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/40"
+            className="h-11 w-full rounded-lg border border-border bg-background px-3 text-base text-text-primary focus:outline-none focus:ring-2 focus:ring-primary/40 sm:h-10 sm:text-sm"
           />
         </label>
       </AdminModal>
