@@ -310,6 +310,8 @@ function actionConsequence(action: UiAction, gym: GymRow, ws: GymWorkspace | nul
       return "Listing and verification are both set to Rejected.";
     case "delete_gym":
       return "Gym is soft-deleted (status deleted), hidden from the app. Payments and memberships are kept.";
+    case "purge_gym":
+      return "Gym row is permanently deleted from admin. This cannot be undone.";
     case "suspend":
       return `Listing becomes inactive and verification is suspended. ${
         ws?.suspension_policy?.note ?? ws?.readiness?.suspension_policy?.note ?? ""
@@ -860,6 +862,10 @@ function GymWorkspaceView() {
       notify.success(`${pendingAction.label} applied.`);
       setPendingAction(null);
       setActionReason("");
+      if (pendingAction.id === "purge_gym") {
+        router.push("/admin/gyms");
+        return;
+      }
       await reload();
     } catch (err) {
       setActionError(errorMessage(err, "Action failed"));

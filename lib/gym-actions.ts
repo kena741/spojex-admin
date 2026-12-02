@@ -8,6 +8,7 @@ export type GymActionId =
   | "deactivate_listing"
   | "reject_listing"
   | "delete_gym"
+  | "purge_gym"
   | "suspend"
   | "reactivate"
   | "feature_approve"
@@ -111,6 +112,14 @@ export function gymAllowedActions(row: GymRow): GymAction[] {
       needsReason: true,
       description: "Hides the gym from the app. Payment and membership history are kept.",
     });
+  } else {
+    actions.push({
+      id: "purge_gym",
+      label: "Permanently delete",
+      tone: "danger",
+      needsReason: true,
+      description: "Hard-deletes the gym row. Soft-delete first.",
+    });
   }
 
   return actions;
@@ -134,6 +143,8 @@ export function gymActionPatch(
       return { action: "reject_listing" };
     case "delete_gym":
       return { action: "delete_gym" };
+    case "purge_gym":
+      return { action: "purge_gym" };
     case "suspend":
       return { action: "suspend" };
     case "reactivate":
