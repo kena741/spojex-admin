@@ -1293,7 +1293,7 @@ export default function MarketingTrackerPage() {
         )}
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-4 lg:left-64">
+      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-4 lg:left-[var(--admin-sidebar-width,16rem)]">
         <div className="flex items-center gap-1.5 overflow-x-auto">
           {sheets.map((sheet) => {
             const active = sheet.id === activeSheetId;

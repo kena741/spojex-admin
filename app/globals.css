@@ -46,6 +46,7 @@
 
 /* SpoJex brand tokens from spojex_design_system SpojexColors (pitch / royal blue). */
 :root {
+  --admin-sidebar-width: 16rem;
   --radius: 0.625rem;
   --text-primary: #1a1a1a;
   --text-secondary: #8a8a8a;

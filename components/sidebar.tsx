@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Bell,
   Building2,
@@ -46,6 +46,8 @@ import {
   Images,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   X,
   SlidersHorizontal,
@@ -326,6 +328,9 @@ const NAV_SECTIONS: NavSection[] = [
 ];
 
 const SIDEBAR_OPEN_KEY = "spojex-admin-sidebar-open";
+const SIDEBAR_COLLAPSED_KEY = "spojex-admin-sidebar-collapsed";
+const SIDEBAR_WIDTH_EXPANDED = "16rem";
+const SIDEBAR_WIDTH_COLLAPSED = "4rem";
 const FREQUENT_NAV_KEY = "spojex-admin-frequent-nav";
 const FREQUENT_NAV_LIMIT = 5;
 
@@ -398,9 +403,46 @@ function LogoMark() {
   return <SpojexLogo size={32} className="h-8 w-8" priority />;
 }
 
-function NavLink({ href, label, icon: Icon }: { href: string; label: string; icon: typeof Users }) {
+function NavTooltip({ label }: { label: string }) {
+  return (
+    <span
+      role="tooltip"
+      className="pointer-events-none absolute left-[calc(100%+0.5rem)] top-1/2 z-[60] -translate-y-1/2 whitespace-nowrap rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-text-primary opacity-0 shadow-[0_1px_3px_rgba(0,0,0,0.12)] transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+    >
+      {label}
+    </span>
+  );
+}
+
+function NavLink({
+  href,
+  label,
+  icon: Icon,
+  collapsed = false,
+}: {
+  href: string;
+  label: string;
+  icon: typeof Users;
+  collapsed?: boolean;
+}) {
   const pathname = usePathname();
   const active = itemIsActive(pathname, href);
+  if (collapsed) {
+    return (
+      <Link
+        href={href}
+        aria-label={label}
+        title={label}
+        className={cn(
+          "group relative mx-auto flex h-10 w-10 items-center justify-center rounded-lg transition-colors",
+          navClass(active),
+        )}
+      >
+        <Icon className={cn("h-4 w-4 shrink-0", iconClass(active))} />
+        <NavTooltip label={label} />
+      </Link>
+    );
+  }
   return (
     <Link
       href={href}
@@ -415,7 +457,27 @@ function NavLink({ href, label, icon: Icon }: { href: string; label: string; ico
   );
 }
 
-function ComingSoonNavItem({ label, icon: Icon }: { label: string; icon: typeof Users }) {
+function ComingSoonNavItem({
+  label,
+  icon: Icon,
+  collapsed = false,
+}: {
+  label: string;
+  icon: typeof Users;
+  collapsed?: boolean;
+}) {
+  if (collapsed) {
+    return (
+      <span
+        className="group relative mx-auto flex h-10 w-10 cursor-not-allowed items-center justify-center rounded-lg text-muted-foreground/70"
+        title={`${label} · Coming soon`}
+        aria-disabled="true"
+      >
+        <Icon className="h-4 w-4 shrink-0 text-text-hint" />
+        <NavTooltip label={`${label} · Soon`} />
+      </span>
+    );
+  }
   return (
     <span
       className="group flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] text-muted-foreground/70"
@@ -479,8 +541,11 @@ export default function Sidebar() {
   });
   const [hydrated, setHydrated] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [navQuery, setNavQuery] = useState("");
+  const [searchFlyoutOpen, setSearchFlyoutOpen] = useState(false);
   const [frequentNav, setFrequentNav] = useState<FrequentNavEntry[]>([]);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const { can } = useAdminPermissions();
 
   const signOut = async () => {
@@ -500,7 +565,7 @@ export default function Sidebar() {
 
   const normalizedQuery = navQuery.trim().toLowerCase();
   const searching = normalizedQuery.length > 0;
-  const showDashboard = !searching || "dashboard".includes(normalizedQuery);
+  const showDashboard = !searching || "analytics".includes(normalizedQuery) || "dashboard".includes(normalizedQuery);
   const filteredSections = visibleSections
     .map((section) => {
       if (!searching) return section;
@@ -512,6 +577,25 @@ export default function Sidebar() {
     })
     .filter((section) => section.items.length > 0);
   const hasNavMatches = showDashboard || filteredSections.length > 0;
+  const flatSearchItems = searching
+    ? [
+        ...(showDashboard
+          ? [{ href: "/admin/dashboard", label: "Analytics", icon: LayoutDashboard as typeof Users }]
+          : []),
+        ...filteredSections.flatMap((section) =>
+          section.items
+            .filter((item) => !item.comingSoon)
+            .map((item) => ({ href: item.href, label: item.label, icon: item.icon })),
+        ),
+      ]
+    : [];
+
+  const applySidebarWidth = (nextCollapsed: boolean) => {
+    document.documentElement.style.setProperty(
+      "--admin-sidebar-width",
+      nextCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED,
+    );
+  };
 
   useEffect(() => {
     let stored: Record<string, boolean> = {};
@@ -522,6 +606,13 @@ export default function Sidebar() {
       stored = {};
     }
 
+    let storedCollapsed = false;
+    try {
+      storedCollapsed = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+    } catch {
+      storedCollapsed = false;
+    }
+
     setOpenSections((prev) => {
       const next = { ...prev };
       for (const section of NAV_SECTIONS) {
@@ -530,9 +621,22 @@ export default function Sidebar() {
       }
       return next;
     });
+    setCollapsed(storedCollapsed);
+    applySidebarWidth(storedCollapsed);
     setFrequentNav(loadFrequentNav());
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    applySidebarWidth(collapsed);
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+    } catch {
+      /* ignore quota */
+    }
+    if (!collapsed) setSearchFlyoutOpen(false);
+  }, [collapsed, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -549,7 +653,6 @@ export default function Sidebar() {
     });
   }, [pathname, hydrated]);
 
-  // Track frequently used nav destinations (top-level admin pages).
   useEffect(() => {
     if (!hydrated) return;
     const href = matchTrackedHref(pathname);
@@ -569,12 +672,11 @@ export default function Sidebar() {
     });
   }, [pathname, hydrated]);
 
-  // Close mobile sidebar on route change
   useEffect(() => {
     setMobileOpen(false);
+    setSearchFlyoutOpen(false);
   }, [pathname]);
 
-  // Prevent body scroll when mobile sidebar is open
   useEffect(() => {
     if (mobileOpen) {
       document.body.style.overflow = "hidden";
@@ -585,6 +687,12 @@ export default function Sidebar() {
       document.body.style.overflow = "";
     };
   }, [mobileOpen]);
+
+  useEffect(() => {
+    if (!searchFlyoutOpen) return;
+    const id = window.setTimeout(() => searchInputRef.current?.focus(), 20);
+    return () => window.clearTimeout(id);
+  }, [searchFlyoutOpen]);
 
   const toggleSection = (id: string) => {
     setOpenSections((prev) => {
@@ -606,166 +714,352 @@ export default function Sidebar() {
     });
   };
 
-  const sidebarContent = (
-    <>
-      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border px-5">
-        <LogoMark />
-        <span className="font-heading text-[15px] font-semibold tracking-normal">SpoJex Admin</span>
-      </div>
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => !prev);
+    setNavQuery("");
+    setSearchFlyoutOpen(false);
+  };
 
-      <div className="shrink-0 px-3 pt-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-hint" />
-          <input
-            value={navQuery}
-            onChange={(event) => setNavQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                setNavQuery("");
-                event.currentTarget.blur();
-              }
-            }}
-            placeholder="Search"
-            aria-label="Search sidebar items"
-            className="h-9 w-full rounded-lg border border-sidebar-border bg-sidebar-accent/60 py-2 pl-9 pr-8 text-sm text-sidebar-foreground placeholder:text-text-hint focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-          {navQuery ? (
-            <button
-              type="button"
-              onClick={() => setNavQuery("")}
-              aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md text-text-hint hover:bg-sidebar-accent hover:text-sidebar-foreground"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+  function renderSidebarContent(options: { collapsed: boolean; showCollapseToggle: boolean }) {
+    const isCollapsed = options.collapsed;
+
+    return (
+      <>
+        <div
+          className={cn(
+            "flex h-16 shrink-0 items-center border-b border-sidebar-border",
+            isCollapsed ? "justify-center px-2" : "gap-3 px-5",
+          )}
+        >
+          <LogoMark />
+          {!isCollapsed ? (
+            <span className="font-heading text-[15px] font-semibold tracking-normal">SpoJex Admin</span>
           ) : null}
         </div>
-      </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-4">
-        {!searching && frequentItems.length > 0 ? (
-          <div className="mb-3">
-            <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-text-hint">
-              Frequently used
-            </p>
-            <ul className="flex flex-wrap gap-1.5">
-              {frequentItems.map((item) => {
-                const Icon = item.icon;
-                const active = itemIsActive(pathname, item.href);
-                return (
-                  <li key={item.href}>
-                    <span
-                      className={cn(
-                        "inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-1 text-xs transition-colors",
-                        active
-                          ? "border-primary/30 bg-primary/10 text-primary"
-                          : "border-sidebar-border bg-sidebar-accent/60 text-muted-foreground hover:text-sidebar-foreground",
-                      )}
-                    >
-                      <Link
-                        href={item.href}
-                        className="inline-flex min-w-0 items-center gap-1"
-                        title={item.label}
-                      >
-                        <Icon className="h-3 w-3 shrink-0" />
-                        <span className="truncate">{item.label}</span>
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => removeFrequent(item.href)}
-                        aria-label={`Remove ${item.label} from frequently used`}
-                        className="grid h-4 w-4 shrink-0 place-items-center rounded-full hover:bg-black/10 hover:text-sidebar-foreground dark:hover:bg-white/10"
-                      >
-                        <X className="h-2.5 w-2.5" />
-                      </button>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : null}
-        <nav>
-          <ul className="space-y-0.5">
-            {showDashboard ? (
-            <li>
-              <Link
-                href="/admin/dashboard"
+        <div className={cn("relative shrink-0", isCollapsed ? "px-2 pt-3" : "px-3 pt-3")}>
+          {isCollapsed ? (
+            <div className="relative flex justify-center">
+              <button
+                type="button"
+                onClick={() => setSearchFlyoutOpen((prev) => !prev)}
+                aria-label="Search pages"
+                aria-expanded={searchFlyoutOpen}
                 className={cn(
-                  "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] transition-colors",
-                  navClass(pathname === "/admin/dashboard"),
+                  "group relative grid h-10 w-10 place-items-center rounded-lg border border-sidebar-border text-text-hint transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                  searchFlyoutOpen && "border-primary/40 bg-primary/10 text-primary",
                 )}
               >
-                <LayoutDashboard className={cn("h-4 w-4", iconClass(pathname === "/admin/dashboard"))} />
-                <span>Analytics</span>
-              </Link>
-              </li>
-            ) : null}
-
-            {filteredSections.map((section) => {
-              const open = searching || (openSections[section.id] ?? false);
-              const activeInSection = sectionHasActive(pathname, section.items);
-                    return (
-                <li key={section.id} className="pt-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!searching) toggleSection(section.id);
-                    }}
-                    aria-expanded={open}
-                          className={cn(
-                      "mb-1 flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left transition-colors hover:bg-sidebar-accent",
-                      activeInSection ? "text-sidebar-foreground" : "text-text-hint",
-                    )}
-                  >
-                    <span className="text-[11px] font-semibold uppercase tracking-wider">{section.label}</span>
-                    <ChevronDown
-                      className={cn(
-                        "h-3.5 w-3.5 shrink-0 transition-transform",
-                        open ? "rotate-0" : "-rotate-90",
-                      )}
+                <Search className="h-4 w-4" />
+                {!searchFlyoutOpen ? <NavTooltip label="Search pages" /> : null}
+              </button>
+              {searchFlyoutOpen ? (
+                <div className="absolute left-[calc(100%+0.5rem)] top-0 z-[70] w-72 rounded-xl border border-border bg-card p-3 shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-hint" />
+                    <input
+                      ref={searchInputRef}
+                      value={navQuery}
+                      onChange={(event) => setNavQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          setNavQuery("");
+                          setSearchFlyoutOpen(false);
+                        }
+                      }}
+                      placeholder="Search pages…"
+                      aria-label="Search sidebar items"
+                      className="h-10 w-full rounded-lg border border-border bg-background py-2 pl-9 pr-8 text-sm text-text-primary placeholder:text-text-hint focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
-                  </button>
-                  {open ? (
-                <ul className="space-y-0.5">
-                      {section.items.map((item) => (
-                        <li key={item.href}>
-                          {item.comingSoon ? (
-                            <ComingSoonNavItem label={item.label} icon={item.icon} />
-                          ) : (
-                            <NavLink href={item.href} label={item.label} icon={item.icon} />
+                    {navQuery ? (
+                      <button
+                        type="button"
+                        onClick={() => setNavQuery("")}
+                        aria-label="Clear search"
+                        className="absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md text-text-hint hover:bg-muted hover:text-text-primary"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="mt-2 max-h-72 overflow-y-auto">
+                    {!searching ? (
+                      <p className="px-1 py-3 text-xs text-text-hint">Type to find a page</p>
+                    ) : !hasNavMatches ? (
+                      <p className="px-1 py-3 text-xs text-text-hint">No matching pages</p>
+                    ) : (
+                      <ul className="space-y-0.5">
+                        {flatSearchItems.map((item) => {
+                          const Icon = item.icon;
+                          const active = itemIsActive(pathname, item.href);
+                          return (
+                            <li key={item.href}>
+                              <Link
+                                href={item.href}
+                                onClick={() => {
+                                  setSearchFlyoutOpen(false);
+                                  setNavQuery("");
+                                }}
+                                className={cn(
+                                  "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
+                                  active
+                                    ? "bg-primary/10 font-medium text-primary"
+                                    : "text-text-primary hover:bg-muted",
+                                )}
+                              >
+                                <Icon className="h-4 w-4 shrink-0 text-text-hint" />
+                                <span className="truncate">{item.label}</span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-hint" />
+              <input
+                value={navQuery}
+                onChange={(event) => setNavQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setNavQuery("");
+                    event.currentTarget.blur();
+                  }
+                }}
+                placeholder="Search"
+                aria-label="Search sidebar items"
+                className="h-9 w-full rounded-lg border border-sidebar-border bg-sidebar-accent/60 py-2 pl-9 pr-8 text-sm text-sidebar-foreground placeholder:text-text-hint focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+              {navQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setNavQuery("")}
+                  aria-label="Clear search"
+                  className="absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md text-text-hint hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
+
+        <div className={cn("flex-1 overflow-y-auto py-4", isCollapsed ? "px-2" : "px-3")}>
+          {!searching && frequentItems.length > 0 ? (
+            <div className={cn("mb-3", isCollapsed && "mb-2")}>
+              {!isCollapsed ? (
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-text-hint">
+                  Frequently used
+                </p>
+              ) : null}
+              <ul className={cn(isCollapsed ? "flex flex-col items-center gap-1" : "flex flex-wrap gap-1.5")}>
+                {frequentItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = itemIsActive(pathname, item.href);
+                  if (isCollapsed) {
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          aria-label={item.label}
+                          title={item.label}
+                          className={cn(
+                            "group relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors",
+                            navClass(active),
                           )}
-                        </li>
-                      ))}
-                    </ul>
+                        >
+                          <Icon className={cn("h-4 w-4 shrink-0", iconClass(active))} />
+                          <NavTooltip label={item.label} />
+                        </Link>
+                      </li>
+                    );
+                  }
+                  return (
+                    <li key={item.href}>
+                      <span
+                        className={cn(
+                          "inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-1 text-xs transition-colors",
+                          active
+                            ? "border-primary/30 bg-primary/10 text-primary"
+                            : "border-sidebar-border bg-sidebar-accent/60 text-muted-foreground hover:text-sidebar-foreground",
+                        )}
+                      >
+                        <Link
+                          href={item.href}
+                          className="inline-flex min-w-0 items-center gap-1"
+                          title={item.label}
+                        >
+                          <Icon className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => removeFrequent(item.href)}
+                          aria-label={`Remove ${item.label} from frequently used`}
+                          className="grid h-4 w-4 shrink-0 place-items-center rounded-full hover:bg-black/10 hover:text-sidebar-foreground dark:hover:bg-white/10"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
+          <nav>
+            {isCollapsed ? (
+              <ul className="flex flex-col items-center gap-1">
+                <li>
+                  <NavLink
+                    href="/admin/dashboard"
+                    label="Analytics"
+                    icon={LayoutDashboard}
+                    collapsed
+                  />
+                </li>
+                {visibleSections.map((section) => (
+                  <li key={section.id} className="flex w-full flex-col items-center gap-1 pt-2">
+                    <span
+                      className="mb-0.5 h-px w-6 bg-sidebar-border"
+                      title={section.label}
+                      aria-hidden
+                    />
+                    {section.items.map((item) =>
+                      item.comingSoon ? (
+                        <ComingSoonNavItem
+                          key={item.href}
+                          label={item.label}
+                          icon={item.icon}
+                          collapsed
+                        />
+                      ) : (
+                        <NavLink
+                          key={item.href}
+                          href={item.href}
+                          label={item.label}
+                          icon={item.icon}
+                          collapsed
+                        />
+                      ),
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <>
+                <ul className="space-y-0.5">
+                  {showDashboard ? (
+                    <li>
+                      <NavLink href="/admin/dashboard" label="Analytics" icon={LayoutDashboard} />
+                    </li>
                   ) : null}
+
+                  {filteredSections.map((section) => {
+                    const open = searching || (openSections[section.id] ?? false);
+                    const activeInSection = sectionHasActive(pathname, section.items);
+                    return (
+                      <li key={section.id} className="pt-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!searching) toggleSection(section.id);
+                          }}
+                          aria-expanded={open}
+                          className={cn(
+                            "mb-1 flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left transition-colors hover:bg-sidebar-accent",
+                            activeInSection ? "text-sidebar-foreground" : "text-text-hint",
+                          )}
+                        >
+                          <span className="text-[11px] font-semibold uppercase tracking-wider">
+                            {section.label}
+                          </span>
+                          <ChevronDown
+                            className={cn(
+                              "h-3.5 w-3.5 shrink-0 transition-transform",
+                              open ? "rotate-0" : "-rotate-90",
+                            )}
+                          />
+                        </button>
+                        {open ? (
+                          <ul className="space-y-0.5">
+                            {section.items.map((item) => (
+                              <li key={item.href}>
+                                {item.comingSoon ? (
+                                  <ComingSoonNavItem label={item.label} icon={item.icon} />
+                                ) : (
+                                  <NavLink href={item.href} label={item.label} icon={item.icon} />
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
                       </li>
                     );
                   })}
                 </ul>
-          {searching && !hasNavMatches ? (
-            <p className="px-3 py-6 text-center text-sm text-text-hint">No matching pages</p>
-            ) : null}
-        </nav>
-      </div>
+                {searching && !hasNavMatches ? (
+                  <p className="px-3 py-6 text-center text-sm text-text-hint">No matching pages</p>
+                ) : null}
+              </>
+            )}
+          </nav>
+        </div>
 
-      {/* Pinned footer: only its own height; nav above scrolls independently */}
-      <div className="mt-auto shrink-0 border-t border-sidebar-border px-3 py-2">
-        <button
-          type="button"
-          onClick={() => void signOut()}
-          className="group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-[15px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
+        <div
+          className={cn(
+            "mt-auto shrink-0 border-t border-sidebar-border py-2",
+            isCollapsed ? "px-2" : "px-3",
+          )}
         >
-          <LogOut className="h-4 w-4 shrink-0 text-text-hint group-hover:text-muted-foreground" />
-          <span>Sign out</span>
-        </button>
-      </div>
-    </>
-  );
+          {options.showCollapseToggle ? (
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className={cn(
+                "group mb-1 flex w-full items-center rounded-lg text-[15px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                isCollapsed ? "relative mx-auto h-10 w-10 justify-center" : "gap-3 px-3 py-2",
+              )}
+            >
+              {isCollapsed ? (
+                <>
+                  <PanelLeftOpen className="h-4 w-4 shrink-0 text-text-hint group-hover:text-muted-foreground" />
+                  <NavTooltip label="Expand sidebar" />
+                </>
+              ) : (
+                <>
+                  <PanelLeftClose className="h-4 w-4 shrink-0 text-text-hint group-hover:text-muted-foreground" />
+                  <span>Collapse</span>
+                </>
+              )}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            aria-label="Sign out"
+            className={cn(
+              "group flex w-full items-center rounded-lg text-[15px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground",
+              isCollapsed ? "relative mx-auto h-10 w-10 justify-center" : "gap-3 px-3 py-2",
+            )}
+          >
+            <LogOut className="h-4 w-4 shrink-0 text-text-hint group-hover:text-muted-foreground" />
+            {isCollapsed ? <NavTooltip label="Sign out" /> : <span>Sign out</span>}
+          </button>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
-      {/* Mobile hamburger - visible only on small screens */}
       <button
         type="button"
         onClick={() => setMobileOpen(true)}
@@ -775,7 +1069,6 @@ export default function Sidebar() {
         <Menu className="h-5 w-5 text-text-primary" />
       </button>
 
-      {/* Mobile overlay */}
       {mobileOpen ? (
         <div
           className="fixed inset-0 z-50 bg-black/50 lg:hidden"
@@ -784,7 +1077,18 @@ export default function Sidebar() {
         />
       ) : null}
 
-      {/* Mobile sidebar (slide-over) */}
+      {searchFlyoutOpen && collapsed ? (
+        <button
+          type="button"
+          aria-label="Close search"
+          className="fixed inset-0 z-[55] hidden bg-transparent lg:block"
+          onClick={() => {
+            setSearchFlyoutOpen(false);
+            setNavQuery("");
+          }}
+        />
+      ) : null}
+
       <aside
         className={cn(
           "fixed left-0 top-0 z-50 flex h-[100dvh] w-72 max-w-[min(18rem,85vw)] flex-col border-r border-sidebar-border bg-sidebar pt-[env(safe-area-inset-top)] text-sidebar-foreground transition-transform duration-300 ease-in-out lg:hidden",
@@ -799,13 +1103,17 @@ export default function Sidebar() {
         >
           <X className="h-4 w-4" />
         </button>
-        {sidebarContent}
+        {renderSidebarContent({ collapsed: false, showCollapseToggle: false })}
       </aside>
 
-      {/* Desktop sidebar (fixed) */}
-      <aside className="admin-shell fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
-        {sidebarContent}
-    </aside>
+      <aside
+        className={cn(
+          "admin-shell fixed left-0 top-0 z-40 hidden h-screen flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out lg:flex",
+          collapsed ? "w-16" : "w-64",
+        )}
+      >
+        {renderSidebarContent({ collapsed, showCollapseToggle: true })}
+      </aside>
     </>
   );
 }
