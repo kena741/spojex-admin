@@ -875,6 +875,10 @@ function GymWorkspaceView() {
     gym.owner?.display_name || gym.owner_name || gym.users?.display_name || null;
   // Prefer gyms.owner_user_id / users.id (public), never auth login UUID.
   const ownerId = gym.owner_user_id || gym.users?.id || gym.owner?.user_id || null;
+  const ownerDeleted = Boolean(
+    (gym.users as { deleted_at?: string | null } | null | undefined)?.deleted_at ||
+      (gym.owner as { deleted_at?: string | null } | null | undefined)?.deleted_at,
+  );
   const orgHref = ws?.organization?.href ?? null;
   const categoryText =
     gym.category_display?.trim() || gymCategoryLabel(gym.category, catalog);
@@ -973,9 +977,14 @@ function GymWorkspaceView() {
         </div>
         <div className="flex flex-col gap-1 text-sm sm:items-end">
           {ownerId ? (
-            <Link href={`/admin/people/${ownerId}`} className="font-medium text-primary hover:underline">
-              Owner: {ownerName || "View profile"}
-            </Link>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Link href={`/admin/people/${ownerId}`} className="font-medium text-primary hover:underline">
+                Owner: {ownerName || "View profile"}
+              </Link>
+              {ownerDeleted ? (
+                <StatusBadge tone="danger">Deleted account</StatusBadge>
+              ) : null}
+            </div>
           ) : (
             <span className="text-text-secondary">No owner assigned</span>
           )}

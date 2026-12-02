@@ -57,7 +57,7 @@ const allowedVerification = new Set(gymVerificationStatuses.map((item) => item.i
 const allowedFeature = new Set(gymFeatureStatuses.map((item) => item.id));
 
 const gymSelect =
-  "*, users:owner_user_id(id, display_name, email, role, phone)";
+  "*, users:owner_user_id(id, display_name, email, role, phone, deleted_at)";
 
 function featuredPatch(opts: {
   isFeatured?: boolean;
