@@ -333,37 +333,16 @@ export default function PeopleDirectoryPage() {
               />
               {selected.length ? `${selected.length} selected` : `${total} people`}
             </label>
-            <div className="flex items-center gap-2">
-              {canDelete && selected.length > 0 ? (
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={() => void deletePeople(selected)}
-                  className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
-                >
-                  {deleting ? "Deleting…" : `Delete selected (${selected.length})`}
-                </button>
-              ) : null}
+            {canDelete && selected.length > 0 ? (
               <button
                 type="button"
-                disabled={page <= 1 || loading}
-                onClick={() => writeParams({ page: String(page - 1) })}
-                className="rounded border border-border p-1 disabled:opacity-40"
+                disabled={deleting}
+                onClick={() => void deletePeople(selected)}
+                className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                {deleting ? "Deleting…" : `Delete selected (${selected.length})`}
               </button>
-              <span>
-                {page} / {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages || loading}
-                onClick={() => writeParams({ page: String(page + 1) })}
-                className="rounded border border-border p-1 disabled:opacity-40"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            ) : null}
           </div>
           {loading ? (
             <AdminLoadingRow label="Loading people…" compact className="py-10" />
@@ -451,6 +430,36 @@ export default function PeopleDirectoryPage() {
             ))}
           </ul>
           )}
+          <div className="flex items-center justify-between border-t border-border px-4 py-2 text-xs text-text-secondary">
+            <span>
+              {total === 0
+                ? "0 people"
+                : `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} of ${total}`}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1 || loading}
+                onClick={() => writeParams({ page: String(page - 1) })}
+                className="rounded border border-border p-1 disabled:opacity-40"
+                aria-label="Previous page"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span>
+                {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= totalPages || loading}
+                onClick={() => writeParams({ page: String(page + 1) })}
+                className="rounded border border-border p-1 disabled:opacity-40"
+                aria-label="Next page"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
       </div>
 
       {previewId ? (
