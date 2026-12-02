@@ -198,6 +198,7 @@ export default function StreamDetailPage() {
       const { data, error: orgError } = await getSpojexClient()
         .from("organizations")
         .select("id, name, public_id")
+        .is("deleted_at", null)
         .order("name")
         .limit(500);
       return {

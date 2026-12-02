@@ -60,6 +60,7 @@ export default function BeneficiarySelect({
         spojex
           .from("organizations")
           .select("id, name, user_id, is_platform")
+          .is("deleted_at", null)
           .order("is_platform", { ascending: false })
           .order("name")
           .limit(300),

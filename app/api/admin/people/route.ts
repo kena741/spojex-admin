@@ -83,12 +83,18 @@ export async function GET(request: Request) {
   let orgUserIds: string[] | null = null;
   if (orgId) {
     const ids = new Set<string>();
-    const owner = await client.from("organizations").select("user_id").eq("id", orgId).maybeSingle();
+    const owner = await client
+      .from("organizations")
+      .select("user_id, deleted_at")
+      .eq("id", orgId)
+      .is("deleted_at", null)
+      .maybeSingle();
     if (owner.data?.user_id) ids.add(String(owner.data.user_id));
     const members = await client
       .from("organization_members")
       .select("user_id")
       .eq("organization_id", orgId)
+      .eq("status", "active")
       .limit(2000);
     for (const m of members.data ?? []) {
       if (m.user_id) ids.add(String(m.user_id));
@@ -203,6 +209,7 @@ export async function GET(request: Request) {
       .from("organizations")
       .select("id, name, user_id")
       .in("user_id", ids)
+      .is("deleted_at", null)
       .limit(500);
     for (const o of orgs ?? []) {
       const uid = String(o.user_id);

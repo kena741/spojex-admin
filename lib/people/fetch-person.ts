@@ -34,7 +34,7 @@ export async function fetchPersonSnapshot(id: string): Promise<PersonSnapshot> {
     feedRes,
   ] = await Promise.all([
     client.from("users").select(userSelect).eq("id", id).maybeSingle(),
-    client.from("organizations").select("*").eq("user_id", id),
+    client.from("organizations").select("*").eq("user_id", id).is("deleted_at", null),
     safeSelect(() =>
       client
         .from("services")

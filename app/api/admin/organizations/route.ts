@@ -136,11 +136,15 @@ export async function GET(request: Request) {
     auth.context.client
       .from("organizations")
       .select("verified, user_id, organization_type")
-      .neq("organization_type", "gym"),
+      .neq("organization_type", "gym")
+      .is("deleted_at", null)
+      .is("archived_at", null),
     auth.context.client
       .from("organizations")
       .select("organization_type")
-      .neq("organization_type", "gym"),
+      .neq("organization_type", "gym")
+      .is("deleted_at", null)
+      .is("archived_at", null),
   ]);
   const all = (allOrgs.data ?? []) as Array<{ verified?: boolean; user_id?: string }>;
   const byType: Record<string, number> = {};
@@ -291,6 +295,7 @@ export async function POST(request: Request) {
       .select("*, users:user_id(id, display_name, email, role)")
       .eq("user_id", ownerUserId)
       .ilike("name", name)
+      .is("deleted_at", null)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();

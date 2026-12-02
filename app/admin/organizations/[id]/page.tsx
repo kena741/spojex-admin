@@ -281,8 +281,9 @@ export default function OrganizationDetailPage() {
         .catch(() => [] as MemberRow[]),
       client
         .from("gyms")
-        .select("id, name, verification_status")
-        .eq("organization_id", orgRow.id)
+        .select("id, name, verification_status, status")
+        .eq("organization_id", next.id)
+        .neq("status", "deleted")
         .limit(50),
       client
         .from("organization_chat_join_requests")

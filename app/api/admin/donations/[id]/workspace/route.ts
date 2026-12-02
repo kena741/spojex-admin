@@ -88,6 +88,7 @@ export async function GET(
       .from("organizations")
       .select("id, name, is_platform")
       .eq("user_id", campaign.beneficiary_user_id)
+      .is("deleted_at", null)
       .order("is_platform", { ascending: false })
       .limit(1)
       .maybeSingle();

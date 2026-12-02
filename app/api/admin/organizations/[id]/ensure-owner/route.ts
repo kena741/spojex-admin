@@ -29,6 +29,16 @@ export async function POST(
   if (!org) {
     return NextResponse.json({ error: "Organization not found" }, { status: 404 });
   }
+  if (org.deleted_at) {
+    return NextResponse.json(
+      {
+        error: "Organization is in Trash. Restore it before repairing ownership.",
+        code: "organization_trashed",
+        owner: null,
+      },
+      { status: 400 },
+    );
+  }
 
   const ownerId = String(org.user_id || "").trim();
   if (!ownerId) {

@@ -29,11 +29,17 @@ export async function GET(_request: Request, ctx: Ctx) {
   if (!user) return NextResponse.json({ error: "Person not found" }, { status: 404 });
 
   const [orgs, members, ver, assignsRes] = await Promise.all([
-    client.from("organizations").select("id, name, organization_type, verified").eq("user_id", id),
+    client
+      .from("organizations")
+      .select("id, name, organization_type, verified")
+      .eq("user_id", id)
+      .is("deleted_at", null),
     client
       .from("organization_members")
-      .select("organization_id, member_role, status, organizations(id, name)")
+      .select("organization_id, member_role, status, organizations!inner(id, name, deleted_at)")
       .eq("user_id", id)
+      .eq("status", "active")
+      .is("organizations.deleted_at", null)
       .limit(20),
     client
       .from("identity_verification_requests")

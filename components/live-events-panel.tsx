@@ -182,6 +182,7 @@ export default function LiveEventsPanel() {
       const { data, error: orgError } = await getSpojexClient()
         .from("organizations")
         .select("id, name, public_id, is_platform")
+        .is("deleted_at", null)
         .order("is_platform", { ascending: false })
         .order("name")
         .limit(300);
