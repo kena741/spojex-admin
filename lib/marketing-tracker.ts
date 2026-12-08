@@ -139,8 +139,26 @@ export function isPhoneColumn(
   return /\b(phone|mobile|tel|whatsapp)\b/i.test(`${column.key} ${column.label}`);
 }
 
+export function isNameColumn(
+  column: Pick<MarketingTrackerColumn, "key" | "label">,
+  index: number,
+): boolean {
+  if (index === 0) return true;
+  return /\b(name|gym|lead|business|title)\b/i.test(`${column.key} ${column.label}`);
+}
+
 export function looksLikeHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(value.trim());
+}
+
+export function mapLinkLabel(url: string): string {
+  try {
+    const host = new URL(url.trim()).hostname.replace(/^www\./, "");
+    if (host.includes("google.") || host.includes("maps.")) return "Open map";
+    return host || "Open link";
+  } catch {
+    return "Open link";
+  }
 }
 
 export function computeSheetAnalytics(

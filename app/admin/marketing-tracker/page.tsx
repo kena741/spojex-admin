@@ -26,10 +26,12 @@ import {
   isContactFlagColumn,
   isLinkColumn,
   isLocalId,
+  isNameColumn,
   isPhantomRowId,
   isPhoneColumn,
   isTruthyFlag,
   looksLikeHttpUrl,
+  mapLinkLabel,
   mergeSavedRowWithLocalValues,
   resolveColumnWidthPx,
   stripColumnKeyFromValues,
@@ -109,11 +111,43 @@ function ContactFlagControl({
   );
 }
 
+type CellNav = {
+  rowId: string;
+  columnKey: string;
+  onNavigate: (direction: "next" | "prev" | "down" | "up") => void;
+};
+
+function cellNavProps(nav: CellNav | undefined, onBlur?: () => void) {
+  if (!nav) return { onBlur };
+  return {
+    "data-mt-cell": `${nav.rowId}:${nav.columnKey}`,
+    onBlur,
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+      if (event.key === "Enter" && !(event.target instanceof HTMLTextAreaElement)) {
+        event.preventDefault();
+        nav.onNavigate("down");
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        (event.target as HTMLElement).blur();
+        return;
+      }
+      if (event.key === "Tab") {
+        event.preventDefault();
+        nav.onNavigate(event.shiftKey ? "prev" : "next");
+      }
+    },
+  };
+}
+
 function TrackerCellEditor({
   column,
   value,
   disabled,
   autoFocus,
+  dirty,
+  nav,
   onChange,
   onBlur,
 }: {
@@ -121,23 +155,46 @@ function TrackerCellEditor({
   value: MarketingTrackerCellValue | undefined;
   disabled: boolean;
   autoFocus?: boolean;
+  dirty?: boolean;
+  nav?: CellNav;
   onChange: (next: MarketingTrackerCellValue) => void;
   onBlur?: () => void;
 }) {
+  const [editing, setEditing] = useState(Boolean(autoFocus));
+  const navHandlers = cellNavProps(nav, () => {
+    setEditing(false);
+    onBlur?.();
+  });
+
+  useEffect(() => {
+    if (autoFocus) setEditing(true);
+  }, [autoFocus]);
+
+  const dirtyDot = dirty ? (
+    <span
+      className="pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-500"
+      title="Saving…"
+      aria-hidden
+    />
+  ) : null;
+
   if (column.column_type === "boolean" || isContactFlagColumn(column)) {
     if (column.column_type !== "boolean" && isContactFlagColumn(column)) {
       return (
-        <ContactFlagControl
-          label={column.label}
-          value={value}
-          disabled={disabled}
-          onChange={onChange}
-        />
+        <div className="relative">
+          <ContactFlagControl
+            label={column.label}
+            value={value}
+            disabled={disabled}
+            onChange={onChange}
+          />
+          {dirtyDot}
+        </div>
       );
     }
     const checked = value === true;
     return (
-      <div className="flex h-full min-h-11 items-center px-2.5 md:min-h-9">
+      <div className="relative flex h-full min-h-11 items-center px-2.5 md:min-h-9">
         <button
           type="button"
           disabled={disabled}
@@ -157,73 +214,108 @@ function TrackerCellEditor({
         >
           {checked ? "Yes" : "No"}
         </button>
+        {dirtyDot}
       </div>
     );
   }
 
   if (column.column_type === "date") {
     return (
-      <input
-        type="date"
-        value={typeof value === "string" ? value : ""}
-        disabled={disabled}
-        autoFocus={autoFocus}
-        aria-label={column.label}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={onBlur}
-        className="h-11 w-full bg-transparent px-2.5 text-base text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:h-9 md:text-sm"
-      />
+      <div className="relative">
+        <input
+          type="date"
+          value={typeof value === "string" ? value : ""}
+          disabled={disabled}
+          autoFocus={autoFocus}
+          aria-label={column.label}
+          onChange={(e) => onChange(e.target.value)}
+          {...navHandlers}
+          className="h-11 w-full bg-transparent px-2.5 text-base text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:h-9 md:text-sm"
+        />
+        {dirtyDot}
+      </div>
     );
   }
 
   const textValue = typeof value === "string" ? value : "";
   if (isNoteColumn(column)) {
+    if (!editing && textValue && !disabled) {
+      return (
+        <div className="relative">
+          <button
+            type="button"
+            title={textValue}
+            onClick={() => setEditing(true)}
+            className="flex min-h-11 w-full items-start px-2.5 py-2 text-left text-sm leading-snug text-text-primary hover:bg-primary/5 md:min-h-9 md:text-[13px]"
+          >
+            <span className="line-clamp-2 whitespace-pre-wrap break-words">{textValue}</span>
+          </button>
+          {dirtyDot}
+        </div>
+      );
+    }
     return (
-      <textarea
-        value={textValue}
-        disabled={disabled}
-        autoFocus={autoFocus}
-        rows={2}
-        aria-label={column.label}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={onBlur}
-        className="block min-h-11 w-full resize-y bg-transparent px-2.5 py-2 text-sm leading-snug text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:min-h-9 md:text-[13px]"
-      />
+      <div className="relative">
+        <textarea
+          value={textValue}
+          disabled={disabled}
+          autoFocus={editing || autoFocus}
+          rows={2}
+          aria-label={column.label}
+          onChange={(e) => onChange(e.target.value)}
+          {...navHandlers}
+          className="block min-h-11 w-full resize-y bg-transparent px-2.5 py-2 text-sm leading-snug text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:min-h-9 md:text-[13px]"
+        />
+        {dirtyDot}
+      </div>
     );
   }
 
-  const showLink = isLinkColumn(column) && looksLikeHttpUrl(textValue);
-  const showPhone = isPhoneColumn(column) && textValue.trim().length > 0;
+  const isLink = isLinkColumn(column) && looksLikeHttpUrl(textValue);
+  const isPhone = isPhoneColumn(column) && textValue.trim().length > 0;
 
-  return (
-    <div className="relative flex h-full min-h-11 items-stretch md:min-h-9">
-      <input
-        type={showPhone ? "tel" : "text"}
-        value={textValue}
-        disabled={disabled}
-        autoFocus={autoFocus}
-        aria-label={column.label}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={onBlur}
-        className={cn(
-          "h-11 w-full bg-transparent px-2.5 text-base text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:h-9 md:text-sm",
-          (showLink || showPhone) && "pr-9",
-        )}
-      />
-      {showLink ? (
+  if (isLink && !editing && !disabled) {
+    return (
+      <div className="relative flex h-full min-h-11 items-center gap-1.5 px-2.5 md:min-h-9">
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="min-w-0 flex-1 truncate text-left text-sm font-medium text-primary hover:underline"
+        >
+          {mapLinkLabel(textValue)}
+        </button>
         <a
           href={textValue.trim()}
           target="_blank"
           rel="noreferrer"
-          title="Open link"
+          title="Open in new tab"
           aria-label={`Open ${column.label}`}
-          className="absolute right-1.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-primary hover:bg-primary/10"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-primary hover:bg-primary/10"
           onClick={(e) => e.stopPropagation()}
         >
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
-      ) : null}
-      {showPhone && !showLink ? (
+        {dirtyDot}
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex h-full min-h-11 items-stretch md:min-h-9">
+      <input
+        type={isPhone ? "tel" : "text"}
+        value={textValue}
+        disabled={disabled}
+        autoFocus={editing || autoFocus}
+        aria-label={column.label}
+        onChange={(e) => onChange(e.target.value)}
+        {...navHandlers}
+        className={cn(
+          "h-11 w-full bg-transparent px-2.5 text-base text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:h-9 md:text-sm",
+          isPhone && "pr-9 font-medium tabular-nums",
+        )}
+      />
+      {isPhone ? (
         <a
           href={`tel:${textValue.replace(/[^\d+]/g, "")}`}
           title="Call"
@@ -234,6 +326,7 @@ function TrackerCellEditor({
           <Phone className="h-3.5 w-3.5" />
         </a>
       ) : null}
+      {dirtyDot}
     </div>
   );
 }
@@ -242,6 +335,7 @@ function ColumnHeader({
   column,
   widthPx,
   sticky,
+  stickyLeft = 40,
   canWrite,
   onResize,
   onRename,
@@ -250,6 +344,7 @@ function ColumnHeader({
   column: MarketingTrackerColumn;
   widthPx: number;
   sticky: boolean;
+  stickyLeft?: number;
   canWrite: boolean;
   onResize: (columnId: string, nextWidth: number) => void;
   onRename: (columnId: string, nextLabel: string) => void;
@@ -290,10 +385,15 @@ function ColumnHeader({
 
   return (
     <th
-      style={{ width: widthPx, minWidth: widthPx, maxWidth: widthPx }}
+      style={{
+        width: widthPx,
+        minWidth: widthPx,
+        maxWidth: widthPx,
+        ...(sticky ? { left: stickyLeft } : null),
+      }}
       className={cn(
         "group relative border-b border-r border-border bg-muted px-2.5 py-2.5 text-left text-xs font-semibold text-text-secondary select-none",
-        sticky && "md:sticky md:left-10 md:z-20 md:bg-muted md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]",
+        sticky && "md:sticky md:z-20 md:bg-muted md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]",
       )}
     >
       <div className="flex items-center justify-between gap-1">
@@ -556,6 +656,7 @@ export default function MarketingTrackerPage() {
   const [search, setSearch] = useState("");
   const [contactFilter, setContactFilter] = useState<"all" | "reached" | "pending">("all");
   const [unsavedCount, setUnsavedCount] = useState(0);
+  const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(() => new Set());
 
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
   const [focusRowId, setFocusRowId] = useState<string | null>(null);
@@ -596,6 +697,9 @@ export default function MarketingTrackerPage() {
 
   useEffect(() => {
     setMobileMode(readMobileAddLeadMode());
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setMobileView("cards");
+    }
   }, []);
 
   const getRowClientKey = (rowId: string): string => {
@@ -606,7 +710,13 @@ export default function MarketingTrackerPage() {
   };
 
   const syncUnsavedCount = useCallback(() => {
-    setUnsavedCount(saveTimersRef.current.size + pendingPatchesRef.current.size);
+    const next = new Set<string>();
+    for (const key of saveTimersRef.current.keys()) next.add(key);
+    for (const [rowId, patch] of pendingPatchesRef.current.entries()) {
+      for (const columnKey of Object.keys(patch)) next.add(cellSaveTimerKey(rowId, columnKey));
+    }
+    setDirtyKeys(next);
+    setUnsavedCount(next.size);
   }, []);
 
   const enqueueRowPatch = useCallback(
@@ -1102,6 +1212,24 @@ export default function MarketingTrackerPage() {
     return col?.key ?? null;
   }, [columns]);
 
+  const phoneColumnIndex = useMemo(
+    () => columns.findIndex((column) => isPhoneColumn(column)),
+    [columns],
+  );
+
+  const stickyOffsets = useMemo(() => {
+    const offsets: Record<string, number> = {};
+    let left = 40;
+    columns.forEach((column, index) => {
+      const sticky =
+        isNameColumn(column, index) || (phoneColumnIndex >= 0 && index === phoneColumnIndex);
+      if (!sticky) return;
+      offsets[column.id] = left;
+      left += columnWidths[column.id] ?? resolveColumnWidthPx(column);
+    });
+    return offsets;
+  }, [columns, columnWidths, phoneColumnIndex]);
+
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((row) => {
@@ -1117,6 +1245,49 @@ export default function MarketingTrackerPage() {
     });
   }, [rows, columns, search, contactFilter, contactColumnKey]);
 
+  const navigateCell = useCallback(
+    (rowId: string, columnKey: string, direction: "next" | "prev" | "down" | "up") => {
+      const rowIndex = filteredRows.findIndex((row) => row.id === rowId);
+      const colIndex = columns.findIndex((column) => column.key === columnKey);
+      if (rowIndex < 0 || colIndex < 0) return;
+
+      let nextRow = rowIndex;
+      let nextCol = colIndex;
+      if (direction === "next") {
+        nextCol += 1;
+        if (nextCol >= columns.length) {
+          nextCol = 0;
+          nextRow += 1;
+        }
+      } else if (direction === "prev") {
+        nextCol -= 1;
+        if (nextCol < 0) {
+          nextCol = columns.length - 1;
+          nextRow -= 1;
+        }
+      } else if (direction === "down") {
+        nextRow += 1;
+      } else {
+        nextRow -= 1;
+      }
+
+      const targetRow = filteredRows[nextRow];
+      const targetCol = columns[nextCol];
+      if (!targetRow || !targetCol) return;
+      const selector = `[data-mt-cell="${targetRow.id}:${targetCol.key}"]`;
+      const el = document.querySelector<HTMLElement>(selector);
+      if (el) {
+        el.focus();
+        return;
+      }
+      setFocusRowId(targetRow.id);
+      window.setTimeout(() => {
+        document.querySelector<HTMLElement>(selector)?.focus();
+      }, 0);
+    },
+    [columns, filteredRows],
+  );
+
   if (!permsLoading && !canRead) {
     return (
       <>
@@ -1130,6 +1301,7 @@ export default function MarketingTrackerPage() {
     <>
       <AdminPageHeader
         title="Marketing Tracker"
+        description="Call next lead, mark reached, capture the follow-up."
         actions={
           canWrite ? (
             <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
@@ -1157,7 +1329,7 @@ export default function MarketingTrackerPage() {
                 className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add row
+                Add lead
               </button>
             </div>
           ) : null
@@ -1211,18 +1383,45 @@ export default function MarketingTrackerPage() {
                 ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 font-medium text-text-secondary">
-                  <span className="tabular-nums text-text-primary">{analytics.total}</span> rows
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setContactFilter("all")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium transition-colors",
+                    contactFilter === "all"
+                      ? "bg-muted text-text-primary ring-1 ring-border"
+                      : "bg-muted/70 text-text-secondary hover:bg-muted",
+                  )}
+                >
+                  <span className="tabular-nums text-text-primary">{analytics.total}</span> leads
+                </button>
                 {analytics.hasContacted ? (
                   <>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">
+                    <button
+                      type="button"
+                      onClick={() => setContactFilter("reached")}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium transition-colors",
+                        contactFilter === "reached"
+                          ? "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300"
+                          : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+                      )}
+                    >
                       <span className="tabular-nums">{analytics.contacted}</span>
                       reached ({analytics.contactRate}%)
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-800">
-                      <span className="tabular-nums">{analytics.pendingContact}</span> pending
-                    </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setContactFilter("pending")}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium transition-colors",
+                        contactFilter === "pending"
+                          ? "bg-amber-100 text-amber-900 ring-1 ring-amber-300"
+                          : "bg-amber-50 text-amber-800 hover:bg-amber-100",
+                      )}
+                    >
+                      <span className="tabular-nums">{analytics.pendingContact}</span> to call
+                    </button>
                   </>
                 ) : null}
                 {analytics.hasOnboarded ? (
@@ -1287,10 +1486,10 @@ export default function MarketingTrackerPage() {
               <Table2 className="h-5 w-5" />
             </div>
             <h2 className="font-heading text-base font-semibold text-text-primary">
-              Blank sheet
+              Set up this sheet
             </h2>
             <p className="mt-1 max-w-sm text-sm text-text-secondary">
-              Add your first column to start entering rows.
+              Start with Name, Phone, Location, and Reached Out — then add leads as you call.
             </p>
             {canWrite ? (
               <button
@@ -1319,11 +1518,11 @@ export default function MarketingTrackerPage() {
                 </p>
                 {canWrite ? (
                   <p className="hidden text-[11px] text-text-hint sm:block">
-                    Click a cell to edit · double-click a header to rename
+                    Tab / Enter moves · Esc exits · amber dot = saving
                   </p>
                 ) : null}
               </div>
-              <div className="max-h-[65dvh] overflow-auto overscroll-x-contain md:max-h-[calc(100vh-17rem)]">
+              <div className="max-h-[65dvh] overflow-auto overscroll-x-contain md:max-h-[calc(100vh-15rem)]">
                 <table className="w-max min-w-full table-fixed border-collapse">
                   <thead className="sticky top-0 z-20">
                     <tr>
@@ -1335,7 +1534,8 @@ export default function MarketingTrackerPage() {
                           key={column.id}
                           column={column}
                           widthPx={columnWidths[column.id] ?? resolveColumnWidthPx(column)}
-                          sticky={colIndex === 0}
+                          sticky={column.id in stickyOffsets}
+                          stickyLeft={stickyOffsets[column.id]}
                           canWrite={canWrite}
                           onResize={handleColumnResize}
                           onRename={(id, label) => void handleColumnRename(id, label)}
@@ -1401,15 +1601,22 @@ export default function MarketingTrackerPage() {
                         </td>
                         {columns.map((column, colIndex) => {
                           const widthPx = columnWidths[column.id] ?? resolveColumnWidthPx(column);
+                          const stickyLeft = stickyOffsets[column.id];
+                          const isSticky = stickyLeft !== undefined;
                           return (
                             <td
                               key={column.id}
-                              style={{ width: widthPx, minWidth: widthPx, maxWidth: widthPx }}
+                              style={{
+                                width: widthPx,
+                                minWidth: widthPx,
+                                maxWidth: widthPx,
+                                ...(isSticky ? { left: stickyLeft } : null),
+                              }}
                               className={cn(
                                 "border-r border-border p-0 align-top",
-                                colIndex === 0 &&
+                                isSticky &&
                                   cn(
-                                    "md:sticky md:left-10 md:z-10 md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
+                                    "md:sticky md:z-10 md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
                                     rowIndex % 2 === 0 ? "md:bg-card" : "md:bg-muted/15",
                                     "md:group-hover:bg-primary/[0.04]",
                                   ),
@@ -1420,6 +1627,17 @@ export default function MarketingTrackerPage() {
                                 value={row.values[column.key]}
                                 disabled={!canWrite}
                                 autoFocus={focusRowId === row.id && colIndex === 0}
+                                dirty={dirtyKeys.has(cellSaveTimerKey(row.id, column.key))}
+                                nav={
+                                  canWrite
+                                    ? {
+                                        rowId: row.id,
+                                        columnKey: column.key,
+                                        onNavigate: (direction) =>
+                                          navigateCell(row.id, column.key, direction),
+                                      }
+                                    : undefined
+                                }
                                 onChange={(val) => handleCellChange(row.id, column.key, val)}
                                 onBlur={() => {
                                   if (focusRowId === row.id) setFocusRowId(null);
@@ -1494,8 +1712,8 @@ export default function MarketingTrackerPage() {
         )}
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 px-3 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.04)] backdrop-blur sm:px-4 lg:left-[var(--admin-sidebar-width,16rem)]">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 px-3 py-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.04)] backdrop-blur sm:px-4 lg:left-[var(--admin-sidebar-width,16rem)]">
+        <div className="flex items-center gap-1 overflow-x-auto">
           {sheets.map((sheet) => {
             const active = sheet.id === activeSheetId;
             const renaming = renamingSheetId === sheet.id;
@@ -1503,7 +1721,7 @@ export default function MarketingTrackerPage() {
               <div
                 key={sheet.id}
                 className={cn(
-                  "group inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors md:min-h-8 md:gap-1 md:px-3",
+                  "group inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors md:min-h-7 md:px-2.5",
                   active
                     ? "border-primary bg-primary text-white shadow-sm"
                     : "border-border bg-background text-text-secondary hover:bg-muted hover:text-text-primary",
