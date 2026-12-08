@@ -112,13 +112,47 @@ function findKey(
   return col?.key ?? null;
 }
 
+export function isTruthyFlag(value: MarketingTrackerCellValue | undefined): boolean {
+  if (value === true) return true;
+  if (typeof value !== "string") return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized === "yes" || normalized === "y" || normalized === "true" || normalized === "1";
+}
+
+export function isContactFlagColumn(
+  column: Pick<MarketingTrackerColumn, "key" | "label" | "column_type">,
+): boolean {
+  return /\b(contacted|reached\s*out|reached_out|outreach)\b/i.test(
+    `${column.key} ${column.label}`,
+  );
+}
+
+export function isLinkColumn(
+  column: Pick<MarketingTrackerColumn, "key" | "label">,
+): boolean {
+  return /\b(link|url|maps?|location\s*link)\b/i.test(`${column.key} ${column.label}`);
+}
+
+export function isPhoneColumn(
+  column: Pick<MarketingTrackerColumn, "key" | "label">,
+): boolean {
+  return /\b(phone|mobile|tel|whatsapp)\b/i.test(`${column.key} ${column.label}`);
+}
+
+export function looksLikeHttpUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value.trim());
+}
+
 export function computeSheetAnalytics(
   columns: MarketingTrackerColumn[],
   rows: MarketingTrackerRow[],
 ): SheetAnalytics {
-  const contactedKey = findKey(columns, /\bcontacted\b/i, "boolean");
-  const onboardedKey = findKey(columns, /\bonboarded\b/i, "boolean");
-  const assigneeKey = findKey(columns, /\b(assignee|owner)\b/i, "text");
+  const contactedKey =
+    findKey(columns, /\b(contacted|reached\s*out|reached_out|outreach)\b/i) ??
+    findKey(columns, /\bcontacted\b/i, "boolean");
+  const onboardedKey =
+    findKey(columns, /\bonboarded\b/i) ?? findKey(columns, /\bonboarded\b/i, "boolean");
+  const assigneeKey = findKey(columns, /\b(assignee|owner)\b/i);
 
   let contacted = 0;
   let onboarded = 0;
@@ -127,8 +161,8 @@ export function computeSheetAnalytics(
 
   for (const row of rows) {
     const values = row.values;
-    const isContacted = Boolean(contactedKey && values[contactedKey] === true);
-    const isOnboarded = Boolean(onboardedKey && values[onboardedKey] === true);
+    const isContacted = Boolean(contactedKey && isTruthyFlag(values[contactedKey]));
+    const isOnboarded = Boolean(onboardedKey && isTruthyFlag(values[onboardedKey]));
     if (isContacted) contacted += 1;
     if (isOnboarded) onboarded += 1;
 

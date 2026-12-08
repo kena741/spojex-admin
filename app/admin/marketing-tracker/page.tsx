@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Pencil, Plus, Table2, Trash2 } from "lucide-react";
+import { ChevronDown, ExternalLink, Pencil, Phone, Plus, Table2, Trash2 } from "lucide-react";
 import AdminPageHeader from "@/components/admin-header";
 import {
   AdminErrorAlert,
@@ -9,7 +9,6 @@ import {
   AdminModal,
   AdminModalFooter,
   AdminSearchInput,
-  AdminStatCard,
 } from "@/components/admin-layout";
 import { adminFetch } from "@/lib/hooks";
 import {
@@ -24,8 +23,13 @@ import {
   clampColumnWidthPx,
   computeSheetAnalytics,
   createLocalId,
+  isContactFlagColumn,
+  isLinkColumn,
   isLocalId,
   isPhantomRowId,
+  isPhoneColumn,
+  isTruthyFlag,
+  looksLikeHttpUrl,
   mergeSavedRowWithLocalValues,
   resolveColumnWidthPx,
   stripColumnKeyFromValues,
@@ -68,6 +72,43 @@ function isNoteColumn(column: MarketingTrackerColumn): boolean {
   return /note|comment|remark/i.test(`${column.key} ${column.label}`);
 }
 
+function ContactFlagControl({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: MarketingTrackerCellValue | undefined;
+  disabled: boolean;
+  onChange: (next: MarketingTrackerCellValue) => void;
+}) {
+  const checked = isTruthyFlag(value);
+  return (
+    <div className="flex h-full min-h-11 items-center px-2.5 md:min-h-9">
+      <button
+        type="button"
+        disabled={disabled}
+        aria-pressed={checked}
+        aria-label={label}
+        onClick={() => {
+          if (disabled) return;
+          onChange(checked ? "" : "yes");
+        }}
+        className={cn(
+          "inline-flex min-h-7 items-center rounded-full px-2.5 text-[11px] font-semibold transition-colors",
+          checked
+            ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+            : "bg-muted text-text-secondary ring-1 ring-border hover:bg-background",
+          disabled && "cursor-default opacity-80",
+        )}
+      >
+        {checked ? "Reached" : "Pending"}
+      </button>
+    </div>
+  );
+}
+
 function TrackerCellEditor({
   column,
   value,
@@ -83,17 +124,39 @@ function TrackerCellEditor({
   onChange: (next: MarketingTrackerCellValue) => void;
   onBlur?: () => void;
 }) {
-  if (column.column_type === "boolean") {
-    return (
-      <div className="flex h-full min-h-11 items-center justify-center px-2 md:min-h-9">
-        <input
-          type="checkbox"
-          checked={value === true}
+  if (column.column_type === "boolean" || isContactFlagColumn(column)) {
+    if (column.column_type !== "boolean" && isContactFlagColumn(column)) {
+      return (
+        <ContactFlagControl
+          label={column.label}
+          value={value}
           disabled={disabled}
-          aria-label={column.label}
-          onChange={(e) => onChange(e.target.checked)}
-          className="h-5 w-5 cursor-pointer rounded border-border accent-primary disabled:cursor-not-allowed md:h-4 md:w-4"
+          onChange={onChange}
         />
+      );
+    }
+    const checked = value === true;
+    return (
+      <div className="flex h-full min-h-11 items-center px-2.5 md:min-h-9">
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={checked}
+          aria-label={column.label}
+          onClick={() => {
+            if (disabled) return;
+            onChange(!checked);
+          }}
+          className={cn(
+            "inline-flex min-h-7 items-center rounded-full px-2.5 text-[11px] font-semibold transition-colors",
+            checked
+              ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+              : "bg-muted text-text-secondary ring-1 ring-border hover:bg-background",
+            disabled && "cursor-default opacity-80",
+          )}
+        >
+          {checked ? "Yes" : "No"}
+        </button>
       </div>
     );
   }
@@ -120,26 +183,58 @@ function TrackerCellEditor({
         value={textValue}
         disabled={disabled}
         autoFocus={autoFocus}
-        rows={1}
+        rows={2}
         aria-label={column.label}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
-        className="block min-h-11 w-full resize-y bg-transparent px-2.5 py-2.5 text-base text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:min-h-9 md:py-2 md:text-sm"
+        className="block min-h-11 w-full resize-y bg-transparent px-2.5 py-2 text-sm leading-snug text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:min-h-9 md:text-[13px]"
       />
     );
   }
 
+  const showLink = isLinkColumn(column) && looksLikeHttpUrl(textValue);
+  const showPhone = isPhoneColumn(column) && textValue.trim().length > 0;
+
   return (
-    <input
-      type="text"
-      value={textValue}
-      disabled={disabled}
-      autoFocus={autoFocus}
-      aria-label={column.label}
-      onChange={(e) => onChange(e.target.value)}
-      onBlur={onBlur}
-      className="h-11 w-full bg-transparent px-2.5 text-base text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:h-9 md:text-sm"
-    />
+    <div className="relative flex h-full min-h-11 items-stretch md:min-h-9">
+      <input
+        type={showPhone ? "tel" : "text"}
+        value={textValue}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        aria-label={column.label}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
+        className={cn(
+          "h-11 w-full bg-transparent px-2.5 text-base text-text-primary focus:bg-primary/5 focus:outline-none disabled:cursor-not-allowed md:h-9 md:text-sm",
+          (showLink || showPhone) && "pr-9",
+        )}
+      />
+      {showLink ? (
+        <a
+          href={textValue.trim()}
+          target="_blank"
+          rel="noreferrer"
+          title="Open link"
+          aria-label={`Open ${column.label}`}
+          className="absolute right-1.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-primary hover:bg-primary/10"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+        </a>
+      ) : null}
+      {showPhone && !showLink ? (
+        <a
+          href={`tel:${textValue.replace(/[^\d+]/g, "")}`}
+          title="Call"
+          aria-label={`Call ${textValue}`}
+          className="absolute right-1.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-primary hover:bg-primary/10"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Phone className="h-3.5 w-3.5" />
+        </a>
+      ) : null}
+    </div>
   );
 }
 
@@ -197,8 +292,8 @@ function ColumnHeader({
     <th
       style={{ width: widthPx, minWidth: widthPx, maxWidth: widthPx }}
       className={cn(
-        "group relative border-b border-r border-border bg-muted/60 px-2.5 py-2 text-left text-xs font-semibold text-text-secondary select-none",
-        sticky && "md:sticky md:left-9 md:z-20 md:bg-muted md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]",
+        "group relative border-b border-r border-border bg-muted px-2.5 py-2.5 text-left text-xs font-semibold text-text-secondary select-none",
+        sticky && "md:sticky md:left-10 md:z-20 md:bg-muted md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]",
       )}
     >
       <div className="flex items-center justify-between gap-1">
@@ -224,7 +319,7 @@ function ColumnHeader({
               if (canWrite) setEditing(true);
             }}
             title={canWrite ? `${column.label} (double-click to rename)` : column.label}
-            className="truncate text-text-primary"
+            className="truncate font-semibold text-text-primary"
           >
             {column.label}
           </span>
@@ -349,13 +444,15 @@ function MobileLeadCards({
   }
 
   const titleCol = columns[0];
-  const previewCols = columns.slice(1, 3);
+  const previewCols = columns.slice(1, 4).filter((col) => !isContactFlagColumn(col));
+  const contactCol = columns.find((col) => isContactFlagColumn(col));
 
   return (
     <div className="space-y-2.5 md:hidden">
       {rows.map((row, index) => {
         const expanded = expandedRowId === row.id;
         const titleText = titleCol ? cellDisplayValue(titleCol, row.values[titleCol.key]) : "";
+        const reached = contactCol ? isTruthyFlag(row.values[contactCol.key]) : null;
         return (
           <div key={row.id} className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
             <button
@@ -365,14 +462,35 @@ function MobileLeadCards({
               className="flex min-h-14 w-full items-center justify-between gap-3 p-3.5 text-left transition-colors active:bg-muted/50"
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-text-primary">
-                  {titleText || `Row #${index + 1}`}
-                </p>
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-sm font-semibold text-text-primary">
+                    {titleText || `Row #${index + 1}`}
+                  </p>
+                  {reached !== null ? (
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                        reached
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-amber-50 text-amber-800",
+                      )}
+                    >
+                      {reached ? "Reached" : "Pending"}
+                    </span>
+                  ) : null}
+                </div>
                 {previewCols.length > 0 ? (
                   <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-text-secondary">
                     {previewCols.map((col) => {
                       const text = cellDisplayValue(col, row.values[col.key]);
                       if (!text) return null;
+                      if (isLinkColumn(col) && looksLikeHttpUrl(text)) {
+                        return (
+                          <span key={col.id} className="truncate font-medium text-primary">
+                            Map link
+                          </span>
+                        );
+                      }
                       return (
                         <span key={col.id} className="truncate">
                           <span className="font-medium">{col.label}:</span> {text}
@@ -436,6 +554,7 @@ export default function MarketingTrackerPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [contactFilter, setContactFilter] = useState<"all" | "reached" | "pending">("all");
   const [unsavedCount, setUnsavedCount] = useState(0);
 
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
@@ -976,15 +1095,27 @@ export default function MarketingTrackerPage() {
     }
   };
 
+  const analytics = useMemo(() => computeSheetAnalytics(columns, rows), [columns, rows]);
+
+  const contactColumnKey = useMemo(() => {
+    const col = columns.find((c) => isContactFlagColumn(c));
+    return col?.key ?? null;
+  }, [columns]);
+
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((row) =>
-      columns.some((col) => cellDisplayValue(col, row.values[col.key]).toLowerCase().includes(q)),
-    );
-  }, [rows, columns, search]);
-
-  const analytics = useMemo(() => computeSheetAnalytics(columns, rows), [columns, rows]);
+    return rows.filter((row) => {
+      if (contactFilter !== "all" && contactColumnKey) {
+        const reached = isTruthyFlag(row.values[contactColumnKey]);
+        if (contactFilter === "reached" && !reached) return false;
+        if (contactFilter === "pending" && reached) return false;
+      }
+      if (!q) return true;
+      return columns.some((col) =>
+        cellDisplayValue(col, row.values[col.key]).toLowerCase().includes(q),
+      );
+    });
+  }, [rows, columns, search, contactFilter, contactColumnKey]);
 
   if (!permsLoading && !canRead) {
     return (
@@ -1033,7 +1164,7 @@ export default function MarketingTrackerPage() {
         }
       />
 
-      <div className="space-y-4 pb-24 sm:pb-20">
+      <div className="space-y-3 pb-24 sm:pb-20">
         {error ? <AdminErrorAlert message={error} /> : null}
 
         {unsavedCount > 0 ? (
@@ -1043,43 +1174,77 @@ export default function MarketingTrackerPage() {
         ) : null}
 
         {!loading && columns.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <AdminStatCard title="Total rows" value={String(analytics.total)} />
-            {analytics.hasContacted ? (
-              <>
-                <AdminStatCard
-                  title="Contacted"
-                  value={`${analytics.contacted} (${analytics.contactRate}%)`}
-                />
-                <AdminStatCard title="Pending contact" value={String(analytics.pendingContact)} />
-              </>
-            ) : null}
-            {analytics.hasOnboarded ? (
-              <AdminStatCard
-                title="Onboarded"
-                value={`${analytics.onboarded} (${analytics.onboardRate}%)`}
-              />
-            ) : null}
-            {analytics.hasAssignee ? (
-              <AdminStatCard title="Unassigned" value={String(analytics.unassigned)} />
-            ) : null}
-          </div>
-        ) : null}
-
-        {!loading && analytics.hasAssignee && analytics.assignees.length > 0 ? (
-          <AssigneeBreakdownPanel assignees={analytics.assignees} />
-        ) : null}
-
-        {!loading && columns.length > 0 ? (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="w-full sm:max-w-xs">
-              <AdminSearchInput
-                value={search}
-                onChange={setSearch}
-                placeholder="Search rows…"
-              />
+          <div className="rounded-xl border border-border bg-card p-3 shadow-sm sm:p-3.5">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
+                <div className="w-full sm:max-w-sm">
+                  <AdminSearchInput
+                    value={search}
+                    onChange={setSearch}
+                    placeholder="Search leads, phones, notes…"
+                  />
+                </div>
+                {analytics.hasContacted ? (
+                  <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
+                    {(
+                      [
+                        { id: "all", label: "All" },
+                        { id: "reached", label: "Reached" },
+                        { id: "pending", label: "Pending" },
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => setContactFilter(option.id)}
+                        className={cn(
+                          "min-h-8 rounded-md px-2.5 text-xs font-semibold transition-colors",
+                          contactFilter === option.id
+                            ? "bg-card text-text-primary shadow-sm"
+                            : "text-text-secondary hover:text-text-primary",
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 font-medium text-text-secondary">
+                  <span className="tabular-nums text-text-primary">{analytics.total}</span> rows
+                </span>
+                {analytics.hasContacted ? (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">
+                      <span className="tabular-nums">{analytics.contacted}</span>
+                      reached ({analytics.contactRate}%)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-800">
+                      <span className="tabular-nums">{analytics.pendingContact}</span> pending
+                    </span>
+                  </>
+                ) : null}
+                {analytics.hasOnboarded ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 font-medium text-primary">
+                    <span className="tabular-nums">{analytics.onboarded}</span>
+                    onboarded ({analytics.onboardRate}%)
+                  </span>
+                ) : null}
+                {analytics.hasAssignee && analytics.unassigned > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 font-medium text-text-secondary">
+                    <span className="tabular-nums text-text-primary">{analytics.unassigned}</span>
+                    unassigned
+                  </span>
+                ) : null}
+                {search.trim() || contactFilter !== "all" ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 font-medium text-text-secondary">
+                    Showing <span className="tabular-nums text-text-primary">{filteredRows.length}</span>
+                  </span>
+                ) : null}
+              </div>
             </div>
-            <div className="flex flex-col gap-2.5 md:hidden">
+            <div className="mt-3 flex flex-col gap-2.5 md:hidden">
               <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/40 p-1">
                 {(["sheet", "cards"] as const).map((view) => (
                   <button
@@ -1108,6 +1273,10 @@ export default function MarketingTrackerPage() {
               ) : null}
             </div>
           </div>
+        ) : null}
+
+        {!loading && analytics.hasAssignee && analytics.assignees.length > 0 ? (
+          <AssigneeBreakdownPanel assignees={analytics.assignees} />
         ) : null}
 
         {loading ? (
@@ -1142,11 +1311,23 @@ export default function MarketingTrackerPage() {
                 mobileView === "cards" ? "hidden md:block" : "block",
               )}
             >
-              <div className="max-h-[65dvh] overflow-auto overscroll-x-contain md:max-h-[calc(100vh-19rem)]">
+              <div className="flex items-center justify-between gap-3 border-b border-border bg-muted/30 px-3 py-2">
+                <p className="text-xs font-medium text-text-secondary">
+                  {filteredRows.length === 0
+                    ? "No matching leads"
+                    : `${filteredRows.length} lead${filteredRows.length === 1 ? "" : "s"}`}
+                </p>
+                {canWrite ? (
+                  <p className="hidden text-[11px] text-text-hint sm:block">
+                    Click a cell to edit · double-click a header to rename
+                  </p>
+                ) : null}
+              </div>
+              <div className="max-h-[65dvh] overflow-auto overscroll-x-contain md:max-h-[calc(100vh-17rem)]">
                 <table className="w-max min-w-full table-fixed border-collapse">
                   <thead className="sticky top-0 z-20">
                     <tr>
-                      <th className="sticky left-0 z-30 w-9 min-w-9 border-b border-r border-border bg-muted px-1 py-2 text-center text-[11px] font-semibold text-text-secondary">
+                      <th className="sticky left-0 z-30 w-10 min-w-10 border-b border-r border-border bg-muted px-1 py-2.5 text-center text-[11px] font-semibold text-text-secondary">
                         #
                       </th>
                       {columns.map((column, colIndex) => (
@@ -1179,12 +1360,28 @@ export default function MarketingTrackerPage() {
                     </tr>
                   </thead>
                   <tbody>
+                    {filteredRows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={columns.length + (canWrite ? 2 : 1)}
+                          className="px-4 py-12 text-center text-sm text-text-secondary"
+                        >
+                          No leads match this search or filter.
+                        </td>
+                      </tr>
+                    ) : null}
                     {filteredRows.map((row, rowIndex) => (
                       <tr
                         key={getRowClientKey(row.id)}
-                        className="group border-b border-border last:border-b-0 hover:bg-muted/20"
+                        className="group border-b border-border last:border-b-0 odd:bg-card even:bg-muted/15 hover:bg-primary/[0.04]"
                       >
-                        <td className="sticky left-0 z-10 w-9 border-r border-border bg-card px-1 text-center text-xs tabular-nums text-text-secondary">
+                        <td
+                          className={cn(
+                            "sticky left-0 z-10 w-10 border-r border-border px-1 text-center text-xs tabular-nums text-text-secondary",
+                            rowIndex % 2 === 0 ? "bg-card" : "bg-muted/15",
+                            "group-hover:bg-primary/[0.04]",
+                          )}
+                        >
                           <div className="relative flex h-11 items-center justify-center md:h-9">
                             <span className={cn(canWrite && "md:group-hover:hidden")}>
                               {rowIndex + 1}
@@ -1211,7 +1408,11 @@ export default function MarketingTrackerPage() {
                               className={cn(
                                 "border-r border-border p-0 align-top",
                                 colIndex === 0 &&
-                                  "md:sticky md:left-9 md:z-10 md:bg-card md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
+                                  cn(
+                                    "md:sticky md:left-10 md:z-10 md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
+                                    rowIndex % 2 === 0 ? "md:bg-card" : "md:bg-muted/15",
+                                    "md:group-hover:bg-primary/[0.04]",
+                                  ),
                               )}
                             >
                               <TrackerCellEditor
@@ -1242,9 +1443,9 @@ export default function MarketingTrackerPage() {
                       </tr>
                     ))}
 
-                    {canWrite && !search.trim() ? (
-                      <tr className="bg-muted/10">
-                        <td className="sticky left-0 z-10 w-9 border-r border-border bg-card px-1 text-center text-xs text-text-secondary">
+                    {canWrite && !search.trim() && contactFilter === "all" ? (
+                      <tr className="bg-muted/20">
+                        <td className="sticky left-0 z-10 w-10 border-r border-border bg-muted/20 px-1 text-center text-xs text-text-secondary">
                           +
                         </td>
                         {columns.map((column, colIndex) => {
@@ -1256,7 +1457,7 @@ export default function MarketingTrackerPage() {
                               className={cn(
                                 "border-r border-border p-0 align-top",
                                 colIndex === 0 &&
-                                  "md:sticky md:left-9 md:z-10 md:bg-card md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
+                                  "md:sticky md:left-10 md:z-10 md:bg-muted/20 md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]",
                               )}
                             >
                               <TrackerCellEditor
@@ -1293,8 +1494,8 @@ export default function MarketingTrackerPage() {
         )}
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-4 lg:left-[var(--admin-sidebar-width,16rem)]">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
+      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 px-3 pt-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.04)] backdrop-blur sm:px-4 lg:left-[var(--admin-sidebar-width,16rem)]">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           {sheets.map((sheet) => {
             const active = sheet.id === activeSheetId;
             const renaming = renamingSheetId === sheet.id;
@@ -1302,9 +1503,9 @@ export default function MarketingTrackerPage() {
               <div
                 key={sheet.id}
                 className={cn(
-                  "group inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors md:min-h-8 md:gap-1 md:px-2.5",
+                  "group inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors md:min-h-8 md:gap-1 md:px-3",
                   active
-                    ? "border-primary/40 bg-primary/10 text-primary"
+                    ? "border-primary bg-primary text-white shadow-sm"
                     : "border-border bg-background text-text-secondary hover:bg-muted hover:text-text-primary",
                 )}
               >
@@ -1344,7 +1545,10 @@ export default function MarketingTrackerPage() {
                         setRenameSheetDraft(sheet.name);
                       }}
                       aria-label={`Rename ${sheet.name}`}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded opacity-70 hover:bg-background hover:opacity-100 md:h-5 md:w-5"
+                      className={cn(
+                        "inline-flex h-7 w-7 items-center justify-center rounded opacity-80 hover:opacity-100 md:h-5 md:w-5",
+                        active ? "hover:bg-white/15" : "hover:bg-background",
+                      )}
                     >
                       <Pencil className="h-3.5 w-3.5 md:h-3 md:w-3" />
                     </button>
@@ -1355,7 +1559,12 @@ export default function MarketingTrackerPage() {
                           setPendingDelete({ kind: "sheet", id: sheet.id, name: sheet.name })
                         }
                         aria-label={`Delete ${sheet.name}`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded opacity-70 hover:bg-red-50 hover:text-red-600 hover:opacity-100 md:h-5 md:w-5"
+                        className={cn(
+                          "inline-flex h-7 w-7 items-center justify-center rounded opacity-80 hover:opacity-100 md:h-5 md:w-5",
+                          active
+                            ? "hover:bg-white/15"
+                            : "hover:bg-red-50 hover:text-red-600",
+                        )}
                       >
                         <Trash2 className="h-3.5 w-3.5 md:h-3 md:w-3" />
                       </button>
