@@ -339,7 +339,8 @@ export async function uploadNewsMediaFromForm(
   }
   const uploadBlob = new Blob([bytes], { type: mime });
 
-  const preferMultipart = kind === "image" || uploadBlob.size <= MULTIPART_SAFE_BYTES;
+  // Anything over the Cloud Run multipart cap (images included) goes via signed GCS upload.
+  const preferMultipart = uploadBlob.size <= MULTIPART_SAFE_BYTES;
 
   try {
     let uploaded;
@@ -376,7 +377,7 @@ export async function uploadNewsMediaFromForm(
           });
         } else {
           throw new Error(
-            `${signMsg} Large video uploads need signed URLs. Ask an admin to grant ` +
+            `${signMsg} Large uploads need signed URLs. Ask an admin to grant ` +
               `roles/iam.serviceAccountTokenCreator on the API runtime service account.`,
           );
         }

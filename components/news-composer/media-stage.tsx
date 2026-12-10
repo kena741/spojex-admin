@@ -279,7 +279,7 @@ export function MediaStage({
               Drop, paste, or choose · Image, video, or audio
             </p>
             <p className="mt-1 text-[11px] text-text-hint">
-              Images 5 MB · Video 50 MB · Audio 20 MB
+              No file size limit
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2">

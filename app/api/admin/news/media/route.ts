@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     form = await request.formData();
   } catch {
     return NextResponse.json(
-      { error: "Upload could not start. Refresh and try again (max 50 MB for video)." },
+      { error: "Upload could not start. Refresh and try again." },
       { status: 400 },
     );
   }

@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // Admin proxy.ts matches /api/admin/*; default buffer is 10MB and silently
-  // truncates larger bodies (news video allows up to 50MB).
+  // truncates larger bodies. Admin news uploads have no size limit.
   experimental: {
-    proxyClientMaxBodySize: "55mb",
+    proxyClientMaxBodySize: "2gb",
   },
   async redirects() {
     return [

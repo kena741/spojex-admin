@@ -1,9 +1,8 @@
 export type NewsStoryMedia = "none" | "video" | "audio";
 export type NewsUploadKind = "image" | "video" | "audio";
 
-const VIDEO_MAX = 50 * 1024 * 1024;
-const AUDIO_MAX = 20 * 1024 * 1024;
-const IMAGE_MAX = 5 * 1024 * 1024;
+// Admin news uploads have no file-size limit (admin-only app; the API skips
+// its size check for admin staff). Large files go through signed GCS uploads.
 
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"]);
 const AUDIO_TYPES = new Set([
@@ -124,25 +123,22 @@ export function resolveNewsMime(kind: NewsUploadKind, type: string, filename: st
   return "image/jpeg";
 }
 
-export function validateNewsMedia(kind: NewsUploadKind, type: string, filename: string, size: number) {
+export function validateNewsMedia(kind: NewsUploadKind, type: string, filename: string, _size?: number) {
   if (kind === "video") {
     if (!VIDEO_TYPES.has(type) && !/\.(mp4|webm|mov|m4v)$/i.test(filename)) {
       return "Use an MP4, WebM, or MOV video.";
     }
-    if (size > VIDEO_MAX) return "Video must be 50 MB or smaller.";
     return null;
   }
   if (kind === "audio") {
     if (!AUDIO_TYPES.has(type) && !/\.(mp3|m4a|aac|wav|ogg)$/i.test(filename)) {
       return "Use an MP3, M4A, AAC, WAV, or OGG audio file.";
     }
-    if (size > AUDIO_MAX) return "Audio must be 20 MB or smaller.";
     return null;
   }
   if (!IMAGE_TYPES.has(type) && !/\.(jpe?g|png|webp|gif)$/i.test(filename)) {
     return "Use a JPG, PNG, WebP, or GIF image.";
   }
-  if (size > IMAGE_MAX) return "Image must be 5 MB or smaller.";
   return null;
 }
 
