@@ -38,8 +38,8 @@ import { adminFetch, postAdmin, postAdminResponse } from "@/lib/hooks";
 import { useAdminPermissions } from "@/lib/use-admin-permissions";
 import { cn } from "@/lib/utils";
 
-const TITLE_MAX = 120;
-const BODY_MAX = 2200;
+/** Single "Description" field (stored as the article title; no separate caption). */
+const DESCRIPTION_MAX = 2200;
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
 
@@ -88,8 +88,7 @@ export default function NewsComposerPage() {
   const [success, setSuccess] = useState<SuccessState | null>(null);
   const [publishing, setPublishing] = useState(false);
 
-  const titleRef = useRef<HTMLInputElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   const orgRef = useRef<HTMLDivElement>(null);
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idempotencyRef = useRef<string>("");
@@ -358,10 +357,7 @@ export default function NewsComposerPage() {
   const validatePublish = () => {
     const next: Record<string, string> = {};
     if (!orgId.trim()) next.org = "Choose who you are posting as.";
-    if (!title.trim()) next.title = "Add a headline.";
-    if (!imageUrls.length && !videoUrl.trim() && !audioUrl.trim() && !body.trim()) {
-      next.media = "Add media or a caption before publishing.";
-    }
+    if (!title.trim()) next.title = "Add a description.";
     setFieldErrors(next);
     if (next.org) orgRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
     else if (next.title) titleRef.current?.focus();
@@ -629,8 +625,8 @@ export default function NewsComposerPage() {
               });
             }}
             onSetCoverFromVideo={(url) => setImageUrls([url])}
-            onFocusCaption={(field) => {
-              const el = field === "title" ? titleRef.current : bodyRef.current;
+            onFocusCaption={() => {
+              const el = titleRef.current;
               el?.scrollIntoView({ behavior: "smooth", block: "center" });
               el?.focus();
             }}
@@ -642,20 +638,20 @@ export default function NewsComposerPage() {
           <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
             <label className="block text-sm">
               <span className="mb-1 flex items-center justify-between text-text-secondary">
-                Headline
+                Description
                 <span
                   className={cn(
                     "text-[11px] tabular-nums",
-                    title.length > TITLE_MAX - 10 ? "text-amber-700" : "text-text-hint",
+                    title.length > DESCRIPTION_MAX - 40 ? "text-amber-700" : "text-text-hint",
                   )}
                 >
-                  {title.length}/{TITLE_MAX}
+                  {title.length}/{DESCRIPTION_MAX}
                 </span>
               </span>
-              <input
+              <textarea
                 ref={titleRef}
                 value={title}
-                maxLength={TITLE_MAX}
+                maxLength={DESCRIPTION_MAX}
                 onChange={(e) => {
                   setTitle(e.target.value);
                   setFieldErrors((prev) => {
@@ -663,34 +659,13 @@ export default function NewsComposerPage() {
                     return rest;
                   });
                 }}
+                rows={4}
                 placeholder="What’s happening?"
-                className="h-11 w-full rounded-xl border border-border px-3 text-sm"
+                className="w-full rounded-xl border border-border px-3 py-2 text-sm leading-relaxed"
               />
               {fieldErrors.title ? (
                 <p className="mt-1 text-xs text-rose-600">{fieldErrors.title}</p>
               ) : null}
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 flex items-center justify-between text-text-secondary">
-                Caption
-                <span
-                  className={cn(
-                    "text-[11px] tabular-nums",
-                    body.length > BODY_MAX - 40 ? "text-amber-700" : "text-text-hint",
-                  )}
-                >
-                  {body.length}/{BODY_MAX}
-                </span>
-              </span>
-              <textarea
-                ref={bodyRef}
-                value={body}
-                maxLength={BODY_MAX}
-                onChange={(e) => setBody(e.target.value)}
-                rows={4}
-                placeholder="Write a short caption…"
-                className="w-full rounded-xl border border-border px-3 py-2 text-sm leading-relaxed"
-              />
             </label>
             <label className="block text-sm">
               <span className="mb-1 block text-text-secondary">Category</span>

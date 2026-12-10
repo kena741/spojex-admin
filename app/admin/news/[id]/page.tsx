@@ -570,24 +570,28 @@ export default function NewsDetailPage() {
           {tab === "article" ? (
             <div className="grid gap-3">
               <label className="text-sm">
-                <span className="mb-1 block text-text-secondary">Headline</span>
-                <input
+                <span className="mb-1 block text-text-secondary">Description</span>
+                <textarea
                   value={draft.title}
                   disabled={!canWrite}
                   onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                  className="h-10 w-full rounded-lg border border-border px-3"
-                />
-              </label>
-              <label className="text-sm">
-                <span className="mb-1 block text-text-secondary">Description / body</span>
-                <textarea
-                  value={draft.body}
-                  disabled={!canWrite}
-                  onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-                  rows={10}
+                  rows={5}
                   className="w-full rounded-lg border border-border px-3 py-2"
                 />
               </label>
+              {draft.body.trim() ? (
+                // Older posts had a separate caption/body; keep it editable until cleared.
+                <label className="text-sm">
+                  <span className="mb-1 block text-text-secondary">Old caption (older posts only)</span>
+                  <textarea
+                    value={draft.body}
+                    disabled={!canWrite}
+                    onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+                    rows={4}
+                    className="w-full rounded-lg border border-border px-3 py-2"
+                  />
+                </label>
+              ) : null}
               <label className="text-sm">
                 <span className="mb-1 block text-text-secondary">Category</span>
                 <select
