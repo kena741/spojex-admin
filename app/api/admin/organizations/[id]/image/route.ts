@@ -94,3 +94,50 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   return NextResponse.json({ data, logo_url: logoUrl });
 }
+
+/** Remove the organization's logo (the app falls back to the name's first letter). */
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAdminPermission("organizations:write");
+  if (!auth.ok) return auth.error;
+  const { id } = await params;
+
+  const { data: org, error: loadError } = await auth.context.client
+    .from("organizations")
+    .select("id, logo_url")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (loadError) {
+    return NextResponse.json({ error: loadError.message }, { status: 400 });
+  }
+  if (!org) {
+    return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+  }
+
+  const { data, error: updateError } = await auth.context.client
+    .from("organizations")
+    .update({ logo_url: null })
+    .eq("id", id)
+    .select("*, users:user_id(id, display_name, email, role)")
+    .maybeSingle();
+
+  if (updateError) {
+    const hint = missingServiceRoleMessage();
+    return NextResponse.json(
+      { error: hint ? `${updateError.message}. ${hint}` : updateError.message },
+      { status: 400 },
+    );
+  }
+
+  await logAdminActivity({
+    context: auth.context,
+    request,
+    action: "update",
+    resource_type: "organization",
+    resource_id: id,
+    summary: `Removed organization logo`,
+    metadata: { logo_url: null, previous_logo_url: org.logo_url ?? null },
+  });
+
+  return NextResponse.json({ data, logo_url: null });
+}

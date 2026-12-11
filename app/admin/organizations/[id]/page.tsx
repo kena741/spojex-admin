@@ -70,9 +70,13 @@ type AuditRow = {
 
 type Tab = "overview" | "content" | "chats" | "activity" | "settings";
 
+/** Must match app/api/admin/organizations/[id]/image/route.ts. */
+const LOGO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const LOGO_MAX_BYTES = 5 * 1024 * 1024;
+
 const SETTINGS_SECTIONS = [
   { id: "profile", label: "Profile & location" },
-  { id: "media", label: "Media" },
+  { id: "media", label: "Logo" },
   { id: "staff", label: "Staff & Access" },
   { id: "ownership", label: "Ownership" },
   { id: "history", label: "History" },
@@ -604,6 +608,16 @@ export default function OrganizationDetailPage() {
   };
 
   const uploadLogo = async (file: File) => {
+    if (!LOGO_TYPES.includes(file.type)) {
+      setError("Use a JPG, PNG, WebP, or GIF image for the logo.");
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    if (file.size > LOGO_MAX_BYTES) {
+      setError("Logo must be 5 MB or smaller.");
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
     setUploading(true);
     setError(null);
     try {
@@ -623,6 +637,81 @@ export default function OrganizationDetailPage() {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
     }
+  };
+
+  const removeLogo = async () => {
+    if (!org?.logo_url || !canWrite) return;
+    if (!window.confirm(`Remove the logo from "${org.name}"? The first letter of the name will show instead.`)) {
+      return;
+    }
+    setUploading(true);
+    setError(null);
+    try {
+      const response = await adminFetch(`/api/admin/organizations/${id}/image`, { method: "DELETE" });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(payload.error || "Could not remove logo");
+      await load();
+      setNotice("Logo removed.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove logo");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  /** Logo preview with Change / Remove actions (shared by Overview, Profile and Media). */
+  const logoEditor = (size: "lg" | "md") => {
+    if (!org) return null;
+    const box = size === "lg" ? "h-28 w-28 rounded-2xl text-2xl" : "h-20 w-20 rounded-xl text-lg";
+    return (
+      <div className={cn("flex items-center gap-3", size === "lg" ? "flex-col" : "flex-wrap")}>
+        <button
+          type="button"
+          disabled={!canWrite || uploading}
+          onClick={() => fileRef.current?.click()}
+          title={canWrite ? "Change logo" : undefined}
+          className={cn(
+            "group relative flex shrink-0 items-center justify-center overflow-hidden border border-border bg-muted font-bold text-text-secondary",
+            box,
+            canWrite ? "cursor-pointer" : "cursor-default",
+          )}
+        >
+          {org.logo_url?.trim() ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={org.logo_url} alt={`${org.name} logo`} className="h-full w-full object-cover" />
+          ) : (
+            (org.name || "O").slice(0, 1).toUpperCase()
+          )}
+          {canWrite ? (
+            <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+              {uploading ? "Uploading…" : "Change"}
+            </span>
+          ) : null}
+        </button>
+        {canWrite ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => fileRef.current?.click()}
+              className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-60"
+            >
+              {uploading ? "Uploading…" : org.logo_url?.trim() ? "Change logo" : "Upload logo"}
+            </button>
+            {org.logo_url?.trim() ? (
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => void removeLogo()}
+                className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-60"
+              >
+                Remove
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
   };
 
   const loadDeps = async () => {
@@ -965,6 +1054,16 @@ export default function OrganizationDetailPage() {
 
   return (
     <div className="space-y-4">
+      <input
+        ref={fileRef}
+        type="file"
+        accept={LOGO_TYPES.join(",")}
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void uploadLogo(file);
+        }}
+      />
       <AdminPageHeader
         title={org.name || "Organization"}
         description={
@@ -1051,16 +1150,7 @@ export default function OrganizationDetailPage() {
         <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
           <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
             <div className="flex flex-col items-center gap-3">
-              <div className="h-28 w-28 overflow-hidden rounded-2xl border border-border bg-muted">
-                {org.logo_url?.trim() ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={org.logo_url} alt="" className="h-full w-full object-cover" />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-text-secondary">
-                    {(org.name || "O").slice(0, 1).toUpperCase()}
-                  </div>
-                )}
-              </div>
+              {logoEditor("lg")}
               <StatusBadge tone={verifiedTone(org.verified)}>
                 {org.verified ? "Verified" : "Unverified"}
               </StatusBadge>
@@ -1443,6 +1533,10 @@ export default function OrganizationDetailPage() {
                   ) : null}
                 </div>
 
+                <div className="mb-4 border-b border-border pb-4">
+                  <span className="mb-2 block text-sm text-text-secondary">Logo</span>
+                  {logoEditor("md")}
+                </div>
                 <fieldset
                   disabled={!editing || !canWrite}
                   className="grid gap-3 sm:grid-cols-2 disabled:opacity-90"
@@ -1548,40 +1642,14 @@ export default function OrganizationDetailPage() {
 
             {settingsSection === "media" ? (
               <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
-                <h2 className="font-heading text-sm font-semibold">Media</h2>
-                <div className="mt-4 flex flex-wrap items-center gap-4">
-                  <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted text-lg font-semibold">
-                    {org.logo_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={org.logo_url} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      (org.name || "?").slice(0, 1).toUpperCase()
-                    )}
-                  </div>
-                  <div>
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      className="hidden"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) void uploadLogo(file);
-                      }}
-                    />
-                    {canWrite ? (
-                      <button
-                        type="button"
-                        disabled={uploading}
-                        onClick={() => fileRef.current?.click()}
-                        className="rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-60"
-                      >
-                        {uploading ? "Uploading…" : "Upload logo"}
-                      </button>
-                    ) : (
-                      <p className="text-xs text-text-hint">Read-only</p>
-                    )}
-                  </div>
+                <h2 className="font-heading text-sm font-semibold">Logo</h2>
+                <p className="mt-1 text-xs text-text-secondary">
+                  Shown on the organization&apos;s posts and profile. JPG, PNG, WebP or GIF, up to 5 MB.
+                  A square image works best.
+                </p>
+                <div className="mt-4">
+                  {logoEditor("md")}
+                  {!canWrite ? <p className="mt-2 text-xs text-text-hint">Read-only</p> : null}
                 </div>
               </section>
             ) : null}
