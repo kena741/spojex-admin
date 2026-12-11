@@ -16,6 +16,7 @@ import {
   type ComposerMediaMode,
 } from "@/components/news-composer/media-stage";
 import { PostingAs, type PostingOrg } from "@/components/news-composer/posting-as";
+import { NewsLinkFields } from "@/components/news-link-fields";
 import { NewsSourceField } from "@/components/news-source-field";
 import { NewsTikTokPreview } from "@/components/news-tiktok-preview";
 import {
@@ -78,6 +79,8 @@ export default function NewsComposerPage() {
   const [audioUrl, setAudioUrl] = useState("");
   const [soundId, setSoundId] = useState("");
   const [soundName, setSoundName] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkLabel, setLinkLabel] = useState("");
   const [uploading, setUploading] = useState<NewsUploadKind | null>(null);
   const [uploadPercent, setUploadPercent] = useState(0);
 
@@ -179,6 +182,8 @@ export default function NewsComposerPage() {
         setVideoUrl(String(article.video_url || ""));
         setAudioUrl(String(article.audio_url || ""));
         setSoundId(String(article.sound_id || ""));
+        setLinkUrl(String(article.link_url || ""));
+        setLinkLabel(String(article.link_label || ""));
         const oid = String(article.organization_id || organization?.id || "");
         setOrgId(oid);
         if (organization?.id) setOrg(organization);
@@ -224,11 +229,26 @@ export default function NewsComposerPage() {
         video_url: videoUrl.trim(),
         audio_url: audioUrl.trim(),
         sound_id: soundId.trim() || null,
+        link_url: linkUrl.trim(),
+        link_label: linkUrl.trim() ? linkLabel.trim() : "",
         status,
         is_featured: status === "active" ? featured : false,
       };
     },
-    [audioUrl, body, category, featured, imageUrls, orgId, soundId, source, title, videoUrl],
+    [
+      audioUrl,
+      body,
+      category,
+      featured,
+      imageUrls,
+      linkLabel,
+      linkUrl,
+      orgId,
+      soundId,
+      source,
+      title,
+      videoUrl,
+    ],
   );
 
   const persistDraft = useCallback(
@@ -634,6 +654,16 @@ export default function NewsComposerPage() {
           {fieldErrors.media ? (
             <p className="text-xs text-rose-600">{fieldErrors.media}</p>
           ) : null}
+
+          <NewsLinkFields
+            linkUrl={linkUrl}
+            linkLabel={linkLabel}
+            disabled={!canWrite}
+            onChange={({ linkUrl: nextUrl, linkLabel: nextLabel }) => {
+              setLinkUrl(nextUrl);
+              setLinkLabel(nextLabel);
+            }}
+          />
 
           <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
             <label className="block text-sm">

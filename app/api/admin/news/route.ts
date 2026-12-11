@@ -69,6 +69,8 @@ type NewsInsert = {
   video_url: string;
   audio_url: string;
   sound_id?: string | null;
+  link_url?: string;
+  link_label?: string;
   category: string;
   source: string;
   author: string;
@@ -84,6 +86,27 @@ type NewsInsert = {
   share_count: number;
   organization_id?: string;
 };
+
+function normalizeLinkUrl(raw: unknown): string | null {
+  const value = `${raw ?? ""}`.trim();
+  if (!value) return "";
+  let url = value;
+  if (!/^https?:\/\//i.test(url)) {
+    if (url.startsWith("www.") || url.split("/")[0]?.includes(".")) {
+      url = `https://${url}`;
+    } else {
+      return null;
+    }
+  }
+  if (url.length > 2048) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
 
 function normalizeImageUrls(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -134,6 +157,8 @@ export async function POST(request: Request) {
     video_url?: string;
     audio_url?: string;
     sound_id?: string | null;
+    link_url?: string;
+    link_label?: string;
     category?: string;
     source?: string;
     status?: string;
@@ -153,6 +178,14 @@ export async function POST(request: Request) {
     typeof payload.sound_id === "string" && payload.sound_id.trim()
       ? payload.sound_id.trim()
       : null;
+  const linkUrl = normalizeLinkUrl(payload.link_url);
+  if (linkUrl === null) {
+    return NextResponse.json(
+      { error: "Enter a valid http(s) link." },
+      { status: 400 },
+    );
+  }
+  const linkLabel = `${payload.link_label ?? ""}`.trim().slice(0, 40);
   if (video && audio) {
     return NextResponse.json(
       { error: "A story can have video or audio, not both. Remove the current file first." },
@@ -219,6 +252,8 @@ export async function POST(request: Request) {
     video_url: video,
     audio_url: audio,
     sound_id: soundId,
+    link_url: linkUrl,
+    link_label: linkUrl ? linkLabel : "",
     category: payload.category ?? "General",
     source:
       typeof payload.source === "string" ? payload.source.trim() : "",
@@ -247,10 +282,15 @@ export async function POST(request: Request) {
   let omitOrg = false;
   let omitImageUrls = false;
   let omitMediaMeta = false;
+  let omitLink = false;
   const stripOptional = (value: typeof row) => {
     let next: Record<string, unknown> = { ...value };
     if (omitOrg) delete next.organization_id;
     if (omitImageUrls) delete next.image_urls;
+    if (omitLink) {
+      delete next.link_url;
+      delete next.link_label;
+    }
     if (omitMediaMeta) {
       delete next.media_type;
       delete next.has_soundtrack;
@@ -267,6 +307,13 @@ export async function POST(request: Request) {
     )
   ) {
     omitMediaMeta = true;
+    result = await insertArticle(stripOptional(row));
+  }
+  if (
+    result.error &&
+    /link_url|link_label|column .* does not exist/i.test(result.error.message ?? "")
+  ) {
+    omitLink = true;
     result = await insertArticle(stripOptional(row));
   }
   if (result.error && organizationId && isMissingOrgColumn(result.error)) {
