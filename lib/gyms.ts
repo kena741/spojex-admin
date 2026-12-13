@@ -69,7 +69,7 @@ export function gymRatingLabel(
   return Number.isFinite(avg) ? avg.toFixed(1) : "0 rating";
 }
 
-/** Monthly Gym→Spojex platform fee (not member prices / commission). */
+/** Gym→Spojex SaaS subscription fee (not gym-member prices). */
 export function gymPlatformFeeLabel(amount?: number | null, currency = "ETB") {
   const value = Number(amount ?? 0);
   if (!Number.isFinite(value)) return `${currency} 0 / month`;
@@ -338,12 +338,15 @@ export type GymRow = {
   rating_avg: number | null;
   follower_count: number | null;
   rating_count?: number | null;
-  /** Monthly platform fee in ETB (not a commission percent). */
+  /** Spojex SaaS subscription fee in ETB (Starter / Professional / Business). */
   monthly_payment: number | null;
   /** Spojex SaaS plan (Starter / Professional / Business). */
   app_plan_id?: string | null;
   app_plan_slug?: string | null;
-  /** Per-transaction platform commission % (payment flow; not edited as monthly fee). */
+  /**
+   * Legacy column. Gym member memberships use 0% — Spojex bills gyms via
+   * subscription (`monthly_payment` / app plan), not a per-transaction cut.
+   */
   commission_pct: number | null;
   membership_summary?: {
     active_plans?: number;

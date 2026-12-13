@@ -346,7 +346,7 @@ function GymCard({
         <span>{gymCategoryLabel(row.category, catalog)}</span>
         <span
           className="tabular-nums font-medium text-text-primary"
-          title="Monthly platform fee paid by the gym to Spojex (not member prices)"
+          title="Spojex subscription fee paid by the gym (not member prices)"
         >
           {gymPlatformFeeLabel(row.monthly_payment)}
         </span>
@@ -1109,7 +1109,7 @@ export default function GymsAdminPage() {
                   <th className="px-4 py-3 font-semibold">Verification</th>
                   <th className="px-4 py-3 font-semibold">Featured</th>
                   <th className="px-4 py-3 font-semibold" title="Monthly Gym→Spojex platform fee">
-                    Monthly platform fee
+                    Spojex subscription fee
                   </th>
                   <th className="px-4 py-3 font-semibold">Memberships</th>
                   {canWrite ? <th className="px-4 py-3 font-semibold">Actions</th> : null}
@@ -1335,7 +1335,7 @@ export default function GymsAdminPage() {
                 </select>
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="text-text-secondary">Monthly platform fee (ETB)</span>
+                <span className="text-text-secondary">Spojex subscription fee (ETB)</span>
                 <input
                   type="number"
                   min={0}
@@ -1812,7 +1812,7 @@ export default function GymsAdminPage() {
                   </select>
                 </label>
                 <label className="grid gap-1 text-sm">
-                  <span className="text-text-secondary">Monthly platform fee (ETB)</span>
+                  <span className="text-text-secondary">Spojex subscription fee (ETB)</span>
                   <input
                     type="number"
                     min={0}

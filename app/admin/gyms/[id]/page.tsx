@@ -1205,15 +1205,18 @@ function OverviewTab({
               </button>
             }
           >
-            <dl className="grid gap-3 sm:grid-cols-3">
-              <Field label="Platform commission">
-                {money(period.platform_commission, periodCurrency)}
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <Field label="Gym keeps (memberships)">
+                {money(period.gym_net, periodCurrency)}
               </Field>
-              <Field label="Gym net">{money(period.gym_net, periodCurrency)}</Field>
               <Field label="Lifetime verified">
                 {lifetime ? money(lifetime.verified_gross, lifetime.currency || "ETB") : "Unavailable"}
               </Field>
             </dl>
+            <p className="mt-3 text-xs text-text-hint">
+              Spojex does not take a cut of gym member payments — revenue is the gym&apos;s Spojex
+              subscription fee.
+            </p>
           </Card>
         ) : null}
 
@@ -1245,11 +1248,8 @@ function OverviewTab({
             <Field label="Spojex platform plan">
               {(gym.app_plan_slug || "").trim() || "None (Starter ceiling)"}
             </Field>
-            <Field label="Monthly platform fee">
+            <Field label="Spojex subscription fee">
               {gymPlatformFeeLabel(gymNum(gym.monthly_payment))}
-            </Field>
-            <Field label="Commission per transaction">
-              {gymNum(gym.commission_pct) === null ? "-" : `${gymNum(gym.commission_pct)}%`}
             </Field>
             <Field label="Created">{formatDate(gym.created_at)}</Field>
             <Field label="Updated">{gym.updated_at ? formatDate(gym.updated_at) : "-"}</Field>
@@ -2818,24 +2818,18 @@ function FinanceTab({
           muted={unavailable}
         />
         <MetricCard
-          label="Platform commission"
-          value={unavailable ? "Unavailable" : money(cc?.platform_commission, currency)}
-          hint="Per-transaction cut kept by Spojex"
-          muted={unavailable}
-        />
-        <MetricCard
-          label="Gym net"
+          label="Gym keeps (memberships)"
           value={unavailable ? "Unavailable" : money(cc?.gym_net_earnings, currency)}
-          hint="Collections minus commission snapshots"
+          hint="No platform cut on gym member payments"
           muted={unavailable}
         />
         <MetricCard
-          label="Monthly platform fee"
+          label="Spojex subscription fee"
           value={gymPlatformFeeLabel(gymNum(configuredFee))}
           hint={
             data?.platform_subscription_fee?.invoice_history_available === false
-              ? "Configured fee · invoice history unavailable"
-              : "Configured on the gym · distinct from collections"
+              ? "Plan fee · invoice history unavailable"
+              : "What the gym pays Spojex (Starter / Professional / Business)"
           }
         />
         <MetricCard
@@ -2860,9 +2854,8 @@ function FinanceTab({
                 <tr>
                   <th className={thClass}>Type</th>
                   <th className={thClass}>Payments</th>
-                  <th className={thClass}>Gross</th>
-                  <th className={thClass}>Commission</th>
-                  <th className={thClass}>Gym net</th>
+                  <th className={thClass}>Collected</th>
+                  <th className={thClass}>Gym keeps</th>
                 </tr>
               </thead>
               <tbody>
@@ -2871,9 +2864,6 @@ function FinanceTab({
                     <td className="px-4 py-3">{formatStatusLabel(row.payment_type)}</td>
                     <td className="px-4 py-3 tabular-nums">{gymMetricLabel(row.n)}</td>
                     <td className="px-4 py-3 tabular-nums">{moneyCell(row.amount, currency)}</td>
-                    <td className="px-4 py-3 tabular-nums">
-                      {moneyCell(row.commission, currency)}
-                            </td>
                     <td className="px-4 py-3 tabular-nums">{moneyCell(row.gym_net, currency)}</td>
                         </tr>
                       ))}
@@ -2913,9 +2903,8 @@ function FinanceTab({
                   <th className={thClass}>Member</th>
                   <th className={thClass}>Plan</th>
                   <th className={thClass}>Type</th>
-                  <th className={thClass}>Gross</th>
-                  <th className={thClass}>Commission</th>
-                  <th className={thClass}>Gym net</th>
+                  <th className={thClass}>Collected</th>
+                  <th className={thClass}>Gym keeps</th>
                   <th className={thClass}>Status</th>
                   <th className={thClass}>Links</th>
                       </tr>
@@ -2935,10 +2924,7 @@ function FinanceTab({
                             </td>
                       <td className="px-4 py-3 tabular-nums">{moneyCell(txn.amount, cur)}</td>
                       <td className="px-4 py-3 tabular-nums">
-                        {moneyCell(txn.commission_amount, cur)}
-                            </td>
-                      <td className="px-4 py-3 tabular-nums">
-                        {moneyCell(txn.gym_net_amount, cur)}
+                        {moneyCell(txn.gym_net_amount ?? txn.amount, cur)}
                             </td>
                             <td className="px-4 py-3">
                         <StatusBadge tone={paymentTone(txn.status)}>
@@ -3169,7 +3155,7 @@ function ProfileSection({
       return;
     }
     if (!Number.isFinite(monthly) || monthly < 0) {
-      setFormError("Monthly platform fee must be a non-negative number");
+      setFormError("Spojex subscription fee must be a non-negative number");
       return;
     }
     setSaving(true);
@@ -3223,7 +3209,7 @@ function ProfileSection({
       <Field label="Category">
         {gym.category_display?.trim() || gymCategoryLabel(gym.category, catalog)}
       </Field>
-      <Field label="Monthly platform fee">
+      <Field label="Spojex subscription fee">
         {gymPlatformFeeLabel(gymNum(gym.monthly_payment))}
       </Field>
       <Field label="City / country">{locationLabel(gym.city, gym.country)}</Field>
@@ -3244,9 +3230,6 @@ function ProfileSection({
         ) : (
           "-"
         )}
-      </Field>
-      <Field label="Commission (read-only)">
-        {gymNum(gym.commission_pct) === null ? "-" : `${gymNum(gym.commission_pct)}%`}
       </Field>
       <Field label="Listing">
         <StatusBadge tone={gymListingTone(gym.status)}>{gymStatusLabel(gym.status)}</StatusBadge>
@@ -3323,7 +3306,7 @@ function ProfileSection({
                   </select>
                 </label>
                 <label className="grid gap-1 text-sm">
-            <span className="text-text-secondary">Monthly platform fee (ETB)</span>
+            <span className="text-text-secondary">Spojex subscription fee (ETB)</span>
                   <input
                     type="number"
                     min={0}

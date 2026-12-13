@@ -274,7 +274,8 @@ export async function POST(request: Request) {
       rating_avg: 0,
       rating_count: 0,
       follower_count: 0,
-      commission_pct: 10,
+      // Gyms are subscription-billed; no cut on member membership payments.
+      commission_pct: 0,
       search_text: "",
       join_code: "",
       is_featured: false,
@@ -323,7 +324,7 @@ export async function POST(request: Request) {
           rating_avg: 0,
           rating_count: 0,
           follower_count: 0,
-          commission_pct: 10,
+          commission_pct: 0,
           search_text: "",
           join_code: "",
           is_featured: false,
