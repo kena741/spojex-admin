@@ -336,7 +336,6 @@ export async function POST(request: Request) {
     comment_count: 0,
     save_count: 0,
     share_count: 0,
-    gift_count: 0,
     media_type: media.media_type,
     has_soundtrack: media.has_soundtrack,
     ...(publishedAt ? { published_at: publishedAt } : {}),
@@ -353,7 +352,6 @@ export async function POST(request: Request) {
   let omitImageUrls = false;
   let omitMediaMeta = false;
   let omitLink = false;
-  let omitGift = false;
   const stripOptional = (value: typeof row) => {
     const next: Record<string, unknown> = { ...value };
     if (omitOrg) delete next.organization_id;
@@ -362,7 +360,6 @@ export async function POST(request: Request) {
       delete next.link_url;
       delete next.link_label;
     }
-    if (omitGift) delete next.gift_count;
     if (omitMediaMeta) {
       delete next.media_type;
       delete next.has_soundtrack;
@@ -379,13 +376,6 @@ export async function POST(request: Request) {
     )
   ) {
     omitMediaMeta = true;
-    result = await insertArticle(stripOptional(row));
-  }
-  if (
-    result.error &&
-    /gift_count|column .* does not exist/i.test(result.error.message ?? "")
-  ) {
-    omitGift = true;
     result = await insertArticle(stripOptional(row));
   }
   if (
