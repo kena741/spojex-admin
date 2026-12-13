@@ -28,7 +28,7 @@ function normalizePostingOrg(raw: Record<string, unknown>): PostingOrg | null {
     id,
     name: typeof raw.name === "string" ? raw.name : "",
     logo_url: typeof raw.logo_url === "string" ? raw.logo_url : null,
-    public_id: typeof raw.public_id === "string" ? raw.public_id : null,
+    public_id: typeof raw.public_id === "string" ? raw.public_id : "",
     verified: asOrgFlag(raw.verified),
     is_platform: asOrgFlag(raw.is_platform),
   };

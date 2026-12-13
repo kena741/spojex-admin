@@ -130,10 +130,10 @@ export async function GET(
       .order("created_at", { ascending: false })
       .limit(50);
     const planById = new Map(plans.map((p) => [p.id, p.name]));
-    subscriptions = (local.data ?? []).map((row) => ({
+    subscriptions = ((local.data ?? []) as AppMemberRow[]).map((row: AppMemberRow) => ({
       ...row,
       plan_name: row.plan_id ? planById.get(row.plan_id) || "" : "",
-    })) as AppMemberRow[];
+    }));
   }
 
   const currentPlan =
