@@ -25,6 +25,7 @@ import {
   labelClass,
   primaryButtonClass,
   smGet,
+  smPatch,
   smPost,
 } from "@/components/sports-market/shared";
 import { adminCacheKey } from "@/lib/admin-session-cache";
@@ -51,6 +52,7 @@ export default function SportsMarketSellersPage() {
   });
   const [granting, setGranting] = useState(false);
   const [revoking, setRevoking] = useState<SmSeller | null>(null);
+  const [editingStore, setEditingStore] = useState<SmSeller | null>(null);
   const sellers = data ?? [];
 
   return (
@@ -135,22 +137,29 @@ export default function SportsMarketSellersPage() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     {canManage ? (
-                      s.status === "active" ? (
-                        <button type="button" className={buttonClass} onClick={() => setRevoking(s)}>
-                          Revoke
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className={buttonClass}
-                          onClick={async () => {
-                            await smPost(`/sellers`, { user_id: s.user_id, note: "Restored" });
-                            refresh();
-                          }}
-                        >
-                          Restore
-                        </button>
-                      )
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {s.status === "active" ? (
+                          <>
+                            <button type="button" className={buttonClass} onClick={() => setEditingStore(s)}>
+                              Store
+                            </button>
+                            <button type="button" className={buttonClass} onClick={() => setRevoking(s)}>
+                              Revoke
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className={buttonClass}
+                            onClick={async () => {
+                              await smPost(`/sellers`, { user_id: s.user_id, note: "Restored" });
+                              refresh();
+                            }}
+                          >
+                            Restore
+                          </button>
+                        )}
+                      </div>
                     ) : null}
                   </td>
                 </tr>
@@ -160,6 +169,14 @@ export default function SportsMarketSellersPage() {
         ) : null}
       </AdminTableShell>
       <GrantSellerModal open={granting} onClose={() => setGranting(false)} onGranted={refresh} />
+      <SellerStoreModal
+        seller={editingStore}
+        onClose={() => setEditingStore(null)}
+        onSaved={() => {
+          setEditingStore(null);
+          refresh();
+        }}
+      />
       <ReasonModal
         open={!!revoking}
         title={`Revoke ${revoking?.user.name ?? "seller"}`}
@@ -172,6 +189,98 @@ export default function SportsMarketSellersPage() {
         }}
       />
     </div>
+  );
+}
+
+function SellerStoreModal({
+  seller,
+  onClose,
+  onSaved,
+}: {
+  seller: SmSeller | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [rapidRefund, setRapidRefund] = useState(true);
+  const [shippingHours, setShippingHours] = useState("");
+  const [replyMinutes, setReplyMinutes] = useState("");
+  const [tagline, setTagline] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!seller) return;
+    setRapidRefund(seller.rapid_refund !== false);
+    setShippingHours(seller.avg_shipping_hours != null ? String(seller.avg_shipping_hours) : "");
+    setReplyMinutes(seller.reply_minutes != null ? String(seller.reply_minutes) : "");
+    setTagline(seller.store_tagline ?? "");
+    setError("");
+  }, [seller]);
+
+  return (
+    <AdminModal
+      open={!!seller}
+      onClose={onClose}
+      title={`Store · ${seller?.user.name ?? ""}`}
+      error={error || null}
+      footer={
+        <AdminModalFooter
+          onCancel={onClose}
+          saving={busy}
+          saveLabel="Save store"
+          onSave={async () => {
+            if (!seller || busy) return;
+            setBusy(true);
+            setError("");
+            try {
+              await smPatch(`/sellers/${seller.user_id}/store`, {
+                rapid_refund: rapidRefund,
+                avg_shipping_hours: shippingHours.trim() === "" ? null : Number(shippingHours),
+                reply_minutes: replyMinutes.trim() === "" ? null : Number(replyMinutes),
+                store_tagline: tagline.trim(),
+              });
+              onSaved();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : "Could not save store settings");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      }
+    >
+      <p className="mb-4 text-sm text-text-secondary">
+        Badges on the public shop page (RedNote-style): refund, shipping SLA, reply time.
+      </p>
+      <label className="mb-4 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={rapidRefund} onChange={(e) => setRapidRefund(e.target.checked)} />
+        Show “Rapid refund” badge
+      </label>
+      <label className={labelClass}>Avg. shipping hours (empty = hide)</label>
+      <input
+        className={`${fieldClass} mb-3`}
+        inputMode="numeric"
+        value={shippingHours}
+        onChange={(e) => setShippingHours(e.target.value)}
+        placeholder="e.g. 12"
+      />
+      <label className={labelClass}>Reply minutes (empty = hide)</label>
+      <input
+        className={`${fieldClass} mb-3`}
+        inputMode="numeric"
+        value={replyMinutes}
+        onChange={(e) => setReplyMinutes(e.target.value)}
+        placeholder="e.g. 5"
+      />
+      <label className={labelClass}>Store tagline</label>
+      <input
+        className={fieldClass}
+        value={tagline}
+        maxLength={120}
+        onChange={(e) => setTagline(e.target.value)}
+        placeholder="Short line under the store name"
+      />
+    </AdminModal>
   );
 }
 

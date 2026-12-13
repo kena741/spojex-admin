@@ -22,6 +22,11 @@ export type SmSeller = {
   granted_at: string;
   revoked_at?: string | null;
   revoke_reason?: string;
+  /** RedNote-like store chrome (admin-editable). */
+  rapid_refund?: boolean;
+  avg_shipping_hours?: number | null;
+  reply_minutes?: number | null;
+  store_tagline?: string;
   user: SmUser;
   product_count?: number;
   live_product_count?: number;

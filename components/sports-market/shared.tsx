@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AdminErrorAlert, AdminLoadingRow, AdminModal, AdminModalFooter } from "@/components/admin-layout";
 import { StatusBadge } from "@/components/status-badge";
-import { adminFetch, postAdmin } from "@/lib/hooks";
+import { adminFetch, patchAdmin, postAdmin } from "@/lib/hooks";
 import {
   SM_API,
   commissionTone,
@@ -36,6 +36,10 @@ export async function smGet<T>(path: string): Promise<T> {
 
 export function smPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
   return postAdmin(`${SM_API}${path}`, body) as Promise<T>;
+}
+
+export function smPatch<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  return patchAdmin(`${SM_API}${path}`, body) as Promise<T>;
 }
 
 const TABS = [
