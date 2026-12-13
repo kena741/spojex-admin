@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
 import {
+  asOrgFlag,
   clearRecentOrgs,
   loadRecentOrgs,
+  preferLiveOrg,
   rememberRecentOrg,
   syncRecentOrgs,
   type RecentOrg,
@@ -18,6 +20,27 @@ export type PostingOrg = Pick<
   OrganizationRow,
   "id" | "name" | "logo_url" | "verified" | "is_platform" | "public_id"
 >;
+
+function normalizePostingOrg(raw: Record<string, unknown>): PostingOrg | null {
+  const id = typeof raw.id === "string" ? raw.id : "";
+  if (!id) return null;
+  return {
+    id,
+    name: typeof raw.name === "string" ? raw.name : "",
+    logo_url: typeof raw.logo_url === "string" ? raw.logo_url : null,
+    public_id: typeof raw.public_id === "string" ? raw.public_id : null,
+    verified: asOrgFlag(raw.verified),
+    is_platform: asOrgFlag(raw.is_platform),
+  };
+}
+
+function orgStatusLabel(org: Pick<PostingOrg, "verified" | "is_platform">) {
+  const verified = asOrgFlag(org.verified);
+  const platform = asOrgFlag(org.is_platform);
+  if (verified && platform) return "Verified · Platform";
+  if (verified) return "Verified";
+  return "Unverified";
+}
 
 type PostingAsProps = {
   value: string;
@@ -46,11 +69,13 @@ export function PostingAs({ value, org, disabled, locked, onChange }: PostingAsP
         .order("name")
         .limit(500);
       if (error) return null;
-      const rows = ((data ?? []) as Array<PostingOrg & { archived_at?: string | null; deleted_at?: string | null }>)
+      const rows = ((data ?? []) as Array<Record<string, unknown>>)
         .filter((item) => !item.archived_at && !item.deleted_at)
-        .map(({ archived_at: _a, deleted_at: _d, ...rest }) => rest);
+        .map((item) => normalizePostingOrg(item))
+        .filter((item): item is PostingOrg => item !== null);
       setOrgs(rows);
       // Rewrite stored recents from live data so verified / name / logo are never stale.
+      // Also upgrades an unverified recent twin to the verified platform org of the same name.
       setRecent(syncRecentOrgs(rows));
       return rows;
     } catch {
@@ -62,9 +87,18 @@ export function PostingAs({ value, org, disabled, locked, onChange }: PostingAsP
     setRecent(loadRecentOrgs());
     void (async () => {
       const rows = await fetchOrgs();
-      if (rows && value && !org) {
-        const match = rows.find((item) => item.id === value);
-        if (match) onChange(match.id, match);
+      if (rows && value) {
+        const direct = rows.find((item) => item.id === value) ?? null;
+        const name = (org?.name || direct?.name || "").trim().toLowerCase();
+        const twins = name
+          ? rows.filter((item) => item.name.trim().toLowerCase() === name)
+          : direct
+            ? [direct]
+            : [];
+        const match = preferLiveOrg(twins, direct);
+        if (match && (!org || match.id !== org.id || match.verified !== org.verified)) {
+          onChange(match.id, match);
+        }
       }
       setLoading(false);
     })();
@@ -104,12 +138,28 @@ export function PostingAs({ value, org, disabled, locked, onChange }: PostingAsP
 
   const selected = org || orgs.find((item) => item.id === value) || null;
 
-  // Recent entries render from the live org rows, never from the stored snapshot.
+  // Recent entries always render from live rows (never stale localStorage flags).
   const recentOrgs = useMemo(() => {
     const byId = new Map(orgs.map((item) => [item.id, item]));
-    return recent
-      .map((item) => byId.get(item.id))
-      .filter((item): item is PostingOrg => Boolean(item));
+    const byName = new Map<string, PostingOrg[]>();
+    for (const org of orgs) {
+      const key = org.name.trim().toLowerCase();
+      if (!key) continue;
+      const list = byName.get(key) ?? [];
+      list.push(org);
+      byName.set(key, list);
+    }
+    const out: PostingOrg[] = [];
+    const seen = new Set<string>();
+    for (const item of recent) {
+      const direct = byId.get(item.id) ?? null;
+      const twins = byName.get((direct?.name || item.name || "").trim().toLowerCase()) ?? [];
+      const chosen = preferLiveOrg(twins, direct);
+      if (!chosen || seen.has(chosen.id)) continue;
+      seen.add(chosen.id);
+      out.push(chosen);
+    }
+    return out;
   }, [orgs, recent]);
 
   const clearRecent = () => {
@@ -118,9 +168,13 @@ export function PostingAs({ value, org, disabled, locked, onChange }: PostingAsP
   };
 
   const pick = (next: PostingOrg) => {
-    rememberRecentOrg(next);
-    setRecent(loadRecentOrgs());
-    onChange(next.id, next);
+    const twins = orgs.filter(
+      (item) => item.name.trim().toLowerCase() === next.name.trim().toLowerCase(),
+    );
+    const chosen = preferLiveOrg(twins, next) ?? next;
+    rememberRecentOrg(chosen);
+    setRecent(syncRecentOrgs(orgs));
+    onChange(chosen.id, chosen);
     setOpen(false);
     setQuery("");
   };
@@ -146,10 +200,7 @@ export function PostingAs({ value, org, disabled, locked, onChange }: PostingAsP
             {selected?.name || (loading ? "Loading…" : "Choose organization")}
           </p>
           {selected ? (
-            <p className="text-xs text-text-secondary">
-              {selected.verified ? "Verified" : "Unverified"}
-              {selected.is_platform ? " · Platform" : ""}
-            </p>
+            <p className="text-xs text-text-secondary">{orgStatusLabel(selected)}</p>
           ) : (
             <p className="text-xs text-rose-600">Required before publish</p>
           )}
@@ -251,10 +302,7 @@ function OrgOption({
       <OrgAvatar org={org} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{org.name}</p>
-        <p className="text-xs text-text-secondary">
-          {org.verified ? "Verified" : "Unverified"}
-          {org.is_platform ? " · Platform" : ""}
-        </p>
+        <p className="text-xs text-text-secondary">{orgStatusLabel(org)}</p>
       </div>
       {selected ? <Check className="h-4 w-4 text-primary" /> : null}
     </button>

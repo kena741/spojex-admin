@@ -47,8 +47,7 @@ export function saveOrgComposerPrefs(orgId: string, patch: OrgPrefs) {
 /**
  * A recently used "Posting as" organization. `verified` / `is_platform` are
  * optional because entries saved by older builds only stored id/name/logo;
- * the picker must treat a missing value as "unknown", not "unverified", and
- * refresh it from live org data via `syncRecentOrgs`.
+ * the picker must refresh them from live org data via `syncRecentOrgs`.
  */
 export type RecentOrg = {
   id: string;
@@ -59,18 +58,36 @@ export type RecentOrg = {
   is_platform?: boolean;
 };
 
+/** Coerce API / localStorage truthy forms into a real boolean. */
+export function asOrgFlag(value: unknown): boolean {
+  return value === true || value === 1 || value === "1" || value === "true" || value === "t";
+}
+
 function normalizeRecentOrg(value: unknown): RecentOrg | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Record<string, unknown>;
   if (typeof item.id !== "string" || !item.id) return null;
+  const hasVerified = "verified" in item && item.verified !== undefined && item.verified !== null;
+  const hasPlatform =
+    "is_platform" in item && item.is_platform !== undefined && item.is_platform !== null;
   return {
     id: item.id,
     name: typeof item.name === "string" ? item.name : "",
     logo_url: typeof item.logo_url === "string" ? item.logo_url : null,
     public_id: typeof item.public_id === "string" ? item.public_id : null,
-    ...(typeof item.verified === "boolean" ? { verified: item.verified } : {}),
-    ...(typeof item.is_platform === "boolean" ? { is_platform: item.is_platform } : {}),
+    ...(hasVerified ? { verified: asOrgFlag(item.verified) } : {}),
+    ...(hasPlatform ? { is_platform: asOrgFlag(item.is_platform) } : {}),
   };
+}
+
+/** Prefer verified / platform twin when the same display name exists twice. */
+export function preferLiveOrg<T extends RecentOrg>(candidates: T[], fallback?: T | null): T | null {
+  if (!candidates.length) return fallback ?? null;
+  const platformVerified = candidates.find((item) => asOrgFlag(item.is_platform) && asOrgFlag(item.verified));
+  if (platformVerified) return platformVerified;
+  const verified = candidates.find((item) => asOrgFlag(item.verified));
+  if (verified) return verified;
+  return fallback ?? candidates[0] ?? null;
 }
 
 function writeRecentOrgs(list: RecentOrg[]) {
@@ -105,18 +122,33 @@ export function rememberRecentOrg(org: RecentOrg) {
 }
 
 /**
- * Replace stored recent entries with the live org rows (name, logo, verified,
- * platform), dropping orgs that no longer exist / are archived. Returns the
- * refreshed list, in the stored recency order.
+ * Replace stored recent entries with live org rows (name, logo, verified,
+ * platform). When a recent id points at an unverified duplicate of a verified
+ * / platform org with the same name, upgrade to that live org so Recent and
+ * All never disagree. Returns the refreshed list in recency order.
  */
 export function syncRecentOrgs(liveOrgs: RecentOrg[]): RecentOrg[] {
   const byId = new Map(liveOrgs.map((item) => [item.id, item]));
+  const byName = new Map<string, RecentOrg[]>();
+  for (const org of liveOrgs) {
+    const key = org.name.trim().toLowerCase();
+    if (!key) continue;
+    const list = byName.get(key) ?? [];
+    list.push(org);
+    byName.set(key, list);
+  }
+
   const next: RecentOrg[] = [];
+  const seen = new Set<string>();
   for (const item of loadRecentOrgs()) {
-    const live = byId.get(item.id);
-    if (!live) continue;
-    const entry = normalizeRecentOrg(live);
-    if (entry) next.push(entry);
+    const direct = byId.get(item.id) ?? null;
+    const twins = byName.get((direct?.name || item.name || "").trim().toLowerCase()) ?? [];
+    const chosen = preferLiveOrg(twins, direct);
+    if (!chosen || seen.has(chosen.id)) continue;
+    const entry = normalizeRecentOrg(chosen);
+    if (!entry) continue;
+    seen.add(entry.id);
+    next.push(entry);
   }
   writeRecentOrgs(next);
   return next;
