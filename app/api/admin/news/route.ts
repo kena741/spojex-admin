@@ -3,6 +3,7 @@ import type { SpojexClient } from "@/lib/api/client";
 import { requireAdminPermission } from "@/lib/admin-auth";
 import { getSpojexApiBaseUrl } from "@/lib/env";
 import { classifyNewsMedia, slugifyNews } from "@/lib/news";
+import { cleanPostLinks } from "@/lib/post-links";
 import { requestAccessToken } from "@/lib/spojex/server";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +70,8 @@ type NewsInsert = {
   audio_url: string;
   sound_id?: string | null;
   link_url?: string;
+  link_android_url?: string;
+  link_ios_url?: string;
   link_label?: string;
   category: string;
   source: string;
@@ -87,26 +90,6 @@ type NewsInsert = {
   organization_id?: string;
 };
 
-function normalizeLinkUrl(raw: unknown): string | null {
-  const value = `${raw ?? ""}`.trim();
-  if (!value) return "";
-  let url = value;
-  if (!/^https?:\/\//i.test(url)) {
-    if (url.startsWith("www.") || url.split("/")[0]?.includes(".")) {
-      url = `https://${url}`;
-    } else {
-      return null;
-    }
-  }
-  if (url.length > 2048) return null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
 
 function normalizeImageUrls(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -173,6 +156,8 @@ export async function POST(request: Request) {
     audio_url?: string;
     sound_id?: string | null;
     link_url?: string;
+    link_android_url?: string;
+    link_ios_url?: string;
     link_label?: string;
     category?: string;
     source?: string;
@@ -193,14 +178,19 @@ export async function POST(request: Request) {
     typeof payload.sound_id === "string" && payload.sound_id.trim()
       ? payload.sound_id.trim()
       : null;
-  const linkUrl = normalizeLinkUrl(payload.link_url);
-  if (linkUrl === null) {
-    return NextResponse.json(
-      { error: "Enter a valid http(s) link." },
-      { status: 400 },
-    );
+  const cleanedLinks = cleanPostLinks({
+    link_url: payload.link_url,
+    link_android_url: payload.link_android_url,
+    link_ios_url: payload.link_ios_url,
+    link_label: payload.link_label,
+  });
+  if (!cleanedLinks.ok) {
+    return NextResponse.json({ error: cleanedLinks.error }, { status: 400 });
   }
-  const linkLabel = `${payload.link_label ?? ""}`.trim().slice(0, 40);
+  const linkUrl = cleanedLinks.links.link_url ?? "";
+  const linkAndroidUrl = cleanedLinks.links.link_android_url ?? "";
+  const linkIosUrl = cleanedLinks.links.link_ios_url ?? "";
+  const linkLabel = cleanedLinks.links.link_label ?? "";
   if (video && audio) {
     return NextResponse.json(
       { error: "A story can have video or audio, not both. Remove the current file first." },
@@ -258,7 +248,9 @@ export async function POST(request: Request) {
     audio_url: audio,
     sound_id: soundId,
     link_url: linkUrl,
-    link_label: linkUrl ? linkLabel : "",
+    link_android_url: linkAndroidUrl,
+    link_ios_url: linkIosUrl,
+    link_label: linkLabel,
     category: payload.category ?? "General",
     source: typeof payload.source === "string" ? payload.source.trim() : "",
     status,
@@ -323,7 +315,9 @@ export async function POST(request: Request) {
     audio_url: audio,
     sound_id: soundId,
     link_url: linkUrl,
-    link_label: linkUrl ? linkLabel : "",
+    link_android_url: linkAndroidUrl,
+    link_ios_url: linkIosUrl,
+    link_label: linkLabel,
     category: payload.category ?? "General",
     source: typeof payload.source === "string" ? payload.source.trim() : "",
     author,
@@ -359,6 +353,8 @@ export async function POST(request: Request) {
     if (omitLink) {
       delete next.link_url;
       delete next.link_label;
+      delete next.link_android_url;
+      delete next.link_ios_url;
     }
     if (omitMediaMeta) {
       delete next.media_type;
@@ -380,7 +376,7 @@ export async function POST(request: Request) {
   }
   if (
     result.error &&
-    /link_url|link_label|column .* does not exist/i.test(result.error.message ?? "")
+    /link_url|link_label|link_android_url|link_ios_url|column .* does not exist/i.test(result.error.message ?? "")
   ) {
     omitLink = true;
     result = await insertArticle(stripOptional(row));

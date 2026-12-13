@@ -92,6 +92,8 @@ type Draft = {
   audio_url: string;
   sound_id: string;
   link_url: string;
+  link_android_url: string;
+  link_ios_url: string;
   link_label: string;
 };
 
@@ -133,6 +135,8 @@ function draftFromWorkspace(ws: NewsWorkspace): Draft {
     audio_url: str(a.audio_url),
     sound_id: str(a.sound_id),
     link_url: str(a.link_url),
+    link_android_url: str(a.link_android_url),
+    link_ios_url: str(a.link_ios_url),
     link_label: str(a.link_label),
   };
 }
@@ -245,7 +249,9 @@ export default function NewsDetailPage() {
         audio_url: draft.audio_url,
         sound_id: draft.sound_id || null,
         link_url: draft.link_url.trim(),
-        link_label: draft.link_url.trim() ? draft.link_label.trim() : "",
+        link_android_url: draft.link_android_url.trim(),
+        link_ios_url: draft.link_ios_url.trim(),
+        link_label: draft.link_label.trim(),
       };
       if (!draft.organization_id.trim()) {
         throw new Error("Publishing organization is required.");
@@ -600,11 +606,9 @@ export default function NewsDetailPage() {
                 </label>
               ) : null}
               <NewsLinkFields
-                linkUrl={draft.link_url}
-                linkLabel={draft.link_label}
+                links={draft}
                 disabled={!canWrite}
-                onChange={({ linkUrl, linkLabel }) =>
-                  setDraft({ ...draft, link_url: linkUrl, link_label: linkLabel })
+                onChange={(links) => setDraft({ ...draft, ...links })
                 }
               />
               <label className="text-sm">
@@ -774,11 +778,9 @@ export default function NewsDetailPage() {
                 }}
               />
               <NewsLinkFields
-                linkUrl={draft.link_url}
-                linkLabel={draft.link_label}
+                links={draft}
                 disabled={!canWrite}
-                onChange={({ linkUrl, linkLabel }) =>
-                  setDraft({ ...draft, link_url: linkUrl, link_label: linkLabel })
+                onChange={(links) => setDraft({ ...draft, ...links })
                 }
               />
             </div>

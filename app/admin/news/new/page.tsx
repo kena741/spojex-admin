@@ -17,6 +17,7 @@ import {
 } from "@/components/news-composer/media-stage";
 import { PostingAs, type PostingOrg } from "@/components/news-composer/posting-as";
 import { NewsLinkFields } from "@/components/news-link-fields";
+import type { PostLinks } from "@/lib/post-links";
 import { NewsSourceField } from "@/components/news-source-field";
 import { NewsTikTokPreview } from "@/components/news-tiktok-preview";
 import {
@@ -79,8 +80,12 @@ export default function NewsComposerPage() {
   const [audioUrl, setAudioUrl] = useState("");
   const [soundId, setSoundId] = useState("");
   const [soundName, setSoundName] = useState("");
-  const [linkUrl, setLinkUrl] = useState("");
-  const [linkLabel, setLinkLabel] = useState("");
+  const [links, setLinks] = useState<PostLinks>({
+    link_url: "",
+    link_android_url: "",
+    link_ios_url: "",
+    link_label: "",
+  });
   const [uploading, setUploading] = useState<NewsUploadKind | null>(null);
   const [uploadPercent, setUploadPercent] = useState(0);
 
@@ -182,8 +187,12 @@ export default function NewsComposerPage() {
         setVideoUrl(String(article.video_url || ""));
         setAudioUrl(String(article.audio_url || ""));
         setSoundId(String(article.sound_id || ""));
-        setLinkUrl(String(article.link_url || ""));
-        setLinkLabel(String(article.link_label || ""));
+        setLinks({
+          link_url: String(article.link_url || ""),
+          link_android_url: String(article.link_android_url || ""),
+          link_ios_url: String(article.link_ios_url || ""),
+          link_label: String(article.link_label || ""),
+        });
         const oid = String(article.organization_id || organization?.id || "");
         setOrgId(oid);
         if (organization?.id) setOrg(organization);
@@ -229,8 +238,10 @@ export default function NewsComposerPage() {
         video_url: videoUrl.trim(),
         audio_url: audioUrl.trim(),
         sound_id: soundId.trim() || null,
-        link_url: linkUrl.trim(),
-        link_label: linkUrl.trim() ? linkLabel.trim() : "",
+        link_url: links.link_url.trim(),
+        link_android_url: links.link_android_url.trim(),
+        link_ios_url: links.link_ios_url.trim(),
+        link_label: links.link_label.trim(),
         status,
         is_featured: status === "active" ? featured : false,
       };
@@ -241,8 +252,7 @@ export default function NewsComposerPage() {
       category,
       featured,
       imageUrls,
-      linkLabel,
-      linkUrl,
+      links,
       orgId,
       soundId,
       source,
@@ -666,15 +676,7 @@ export default function NewsComposerPage() {
             <p className="text-xs text-rose-600">{fieldErrors.media}</p>
           ) : null}
 
-          <NewsLinkFields
-            linkUrl={linkUrl}
-            linkLabel={linkLabel}
-            disabled={!canWrite}
-            onChange={({ linkUrl: nextUrl, linkLabel: nextLabel }) => {
-              setLinkUrl(nextUrl);
-              setLinkLabel(nextLabel);
-            }}
-          />
+          <NewsLinkFields links={links} disabled={!canWrite} onChange={setLinks} />
 
           <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
             <label className="block text-sm">

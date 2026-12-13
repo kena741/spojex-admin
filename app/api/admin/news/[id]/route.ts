@@ -3,6 +3,7 @@ import { missingServiceRoleMessage } from "@/lib/api-auth";
 import { requireAdminPermission } from "@/lib/admin-auth";
 import { getSpojexApiBaseUrl } from "@/lib/env";
 import { classifyNewsMedia } from "@/lib/news";
+import { cleanPostLinks } from "@/lib/post-links";
 import { requestAccessToken } from "@/lib/spojex/server";
 
 const allowed = [
@@ -17,6 +18,8 @@ const allowed = [
   "audio_url",
   "sound_id",
   "link_url",
+  "link_android_url",
+  "link_ios_url",
   "link_label",
   "category",
   "source",
@@ -28,26 +31,6 @@ const allowed = [
   "organization_id",
 ] as const;
 
-function normalizeLinkUrl(raw: unknown): string | null {
-  const value = `${raw ?? ""}`.trim();
-  if (!value) return "";
-  let url = value;
-  if (!/^https?:\/\//i.test(url)) {
-    if (url.startsWith("www.") || url.split("/")[0]?.includes(".")) {
-      url = `https://${url}`;
-    } else {
-      return null;
-    }
-  }
-  if (url.length > 2048) return null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
 
 function normalizeImageUrls(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -119,20 +102,15 @@ export async function PATCH(
   if ("source" in patch) {
     patch.source = typeof patch.source === "string" ? patch.source.trim() : "";
   }
-  if ("link_url" in patch) {
-    const linkUrl = normalizeLinkUrl(patch.link_url);
-    if (linkUrl === null) {
-      return NextResponse.json(
-        { error: "Enter a valid http(s) link." },
-        { status: 400 },
-      );
+  const linkKeys = ["link_url", "link_android_url", "link_ios_url", "link_label"] as const;
+  if (linkKeys.some((k) => k in patch)) {
+    const cleaned = cleanPostLinks(
+      Object.fromEntries(linkKeys.filter((k) => k in patch).map((k) => [k, patch[k]])),
+    );
+    if (!cleaned.ok) {
+      return NextResponse.json({ error: cleaned.error }, { status: 400 });
     }
-    patch.link_url = linkUrl;
-    if (!linkUrl) patch.link_label = "";
-  }
-  if ("link_label" in patch) {
-    const label = `${patch.link_label ?? ""}`.trim().slice(0, 40);
-    patch.link_label = `${patch.link_url ?? ""}`.toString().trim() ? label : "";
+    Object.assign(patch, cleaned.links);
   }
   if ("image_urls" in patch) {
     const urls = normalizeImageUrls(patch.image_urls);
