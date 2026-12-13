@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import type { SpojexClient } from "@/lib/api/client";
-import { missingServiceRoleMessage } from "@/lib/api-auth";
 import { requireAdminPermission } from "@/lib/admin-auth";
 import { getSpojexApiBaseUrl } from "@/lib/env";
 import { classifyNewsMedia, slugifyNews } from "@/lib/news";
@@ -84,6 +83,7 @@ type NewsInsert = {
   comment_count: number;
   save_count: number;
   share_count: number;
+  gift_count?: number;
   organization_id?: string;
 };
 
@@ -141,6 +141,21 @@ async function uniqueNewsSlug(client: SpojexClient, base: string) {
     if (error || !data) return error ? `${root}-${Date.now().toString(36)}` : slug;
   }
   return `${root}-${Date.now().toString(36)}`;
+}
+
+function extractCreatedId(payload: Record<string, unknown>): string | null {
+  const direct = payload.data;
+  if (direct && typeof direct === "object") {
+    const id = String((direct as { id?: unknown }).id ?? "").trim();
+    if (id) return id;
+  }
+  const nested = (payload as { article?: { id?: unknown } }).article;
+  if (nested && typeof nested === "object") {
+    const id = String(nested.id ?? "").trim();
+    if (id) return id;
+  }
+  const top = String(payload.id ?? "").trim();
+  return top || null;
 }
 
 export async function POST(request: Request) {
@@ -225,17 +240,72 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  const base = (payload.slug?.trim() || slugifyNews(title) || "article").toLowerCase();
-  const slug = await uniqueNewsSlug(auth.context.client, base);
-  const now = new Date().toISOString();
   const status = payload.status ?? "draft";
-  const publishedAt =
-    (typeof payload.published_at === "string" && payload.published_at.trim()) ||
-    (status === "active" ? now : "");
   const featured =
     status === "archived" || status === "archive" || status === "hidden"
       ? false
       : (payload.is_featured ?? false);
+
+  const createBody = {
+    title,
+    slug: payload.slug?.trim() || undefined,
+    summary: payload.summary ?? "",
+    body: payload.body ?? "",
+    image_url: image,
+    cover_url: image,
+    image_urls: imageUrls,
+    video_url: video,
+    audio_url: audio,
+    sound_id: soundId,
+    link_url: linkUrl,
+    link_label: linkUrl ? linkLabel : "",
+    category: payload.category ?? "General",
+    source: typeof payload.source === "string" ? payload.source.trim() : "",
+    status,
+    is_featured: featured,
+    sort_order: payload.sort_order ?? 0,
+    organization_id: organizationId,
+  };
+
+  // Prefer Python admin create (handles schema defaults / link columns).
+  const token = await requestAccessToken();
+  if (token) {
+    const res = await fetch(`${getSpojexApiBaseUrl()}/api/v1/admin/news`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(createBody),
+      cache: "no-store",
+    });
+    const pythonPayload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (res.ok) {
+      const id = extractCreatedId(pythonPayload);
+      const data =
+        (pythonPayload.data as Record<string, unknown> | undefined) ||
+        (id ? { id, ...createBody } : null);
+      if (data && (data as { id?: unknown }).id) {
+        return NextResponse.json({ data, source: "python" });
+      }
+    }
+    // Only fall through when the create endpoint is missing (older backends).
+    if (res.status !== 404 && res.status !== 405) {
+      const message =
+        (typeof pythonPayload.message === "string" && pythonPayload.message.trim()) ||
+        (typeof pythonPayload.error === "string" && pythonPayload.error.trim()) ||
+        (typeof pythonPayload.detail === "string" && pythonPayload.detail.trim()) ||
+        "Could not create draft";
+      return NextResponse.json({ error: message }, { status: res.status >= 400 ? res.status : 400 });
+    }
+  }
+
+  const base = (payload.slug?.trim() || slugifyNews(title) || "article").toLowerCase();
+  const slug = await uniqueNewsSlug(auth.context.client, base);
+  const now = new Date().toISOString();
+  const publishedAt =
+    (typeof payload.published_at === "string" && payload.published_at.trim()) ||
+    (status === "active" ? now : "");
 
   const row: NewsInsert & {
     media_type?: string;
@@ -255,8 +325,7 @@ export async function POST(request: Request) {
     link_url: linkUrl,
     link_label: linkUrl ? linkLabel : "",
     category: payload.category ?? "General",
-    source:
-      typeof payload.source === "string" ? payload.source.trim() : "",
+    source: typeof payload.source === "string" ? payload.source.trim() : "",
     author,
     status,
     is_featured: featured,
@@ -267,6 +336,7 @@ export async function POST(request: Request) {
     comment_count: 0,
     save_count: 0,
     share_count: 0,
+    gift_count: 0,
     media_type: media.media_type,
     has_soundtrack: media.has_soundtrack,
     ...(publishedAt ? { published_at: publishedAt } : {}),
@@ -283,14 +353,16 @@ export async function POST(request: Request) {
   let omitImageUrls = false;
   let omitMediaMeta = false;
   let omitLink = false;
+  let omitGift = false;
   const stripOptional = (value: typeof row) => {
-    let next: Record<string, unknown> = { ...value };
+    const next: Record<string, unknown> = { ...value };
     if (omitOrg) delete next.organization_id;
     if (omitImageUrls) delete next.image_urls;
     if (omitLink) {
       delete next.link_url;
       delete next.link_label;
     }
+    if (omitGift) delete next.gift_count;
     if (omitMediaMeta) {
       delete next.media_type;
       delete next.has_soundtrack;
@@ -307,6 +379,13 @@ export async function POST(request: Request) {
     )
   ) {
     omitMediaMeta = true;
+    result = await insertArticle(stripOptional(row));
+  }
+  if (
+    result.error &&
+    /gift_count|column .* does not exist/i.test(result.error.message ?? "")
+  ) {
+    omitGift = true;
     result = await insertArticle(stripOptional(row));
   }
   if (
@@ -330,11 +409,7 @@ export async function POST(request: Request) {
   }
 
   if (result.error) {
-    const hint = missingServiceRoleMessage();
-    return NextResponse.json(
-      { error: hint ? `${result.error.message}. ${hint}` : result.error.message },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: result.error.message }, { status: 400 });
   }
-  return NextResponse.json({ data: result.data });
+  return NextResponse.json({ data: result.data, source: "table_client" });
 }

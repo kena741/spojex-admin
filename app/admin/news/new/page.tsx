@@ -254,7 +254,13 @@ export default function NewsComposerPage() {
   const persistDraft = useCallback(
     async (opts?: { force?: boolean }): Promise<string | null> => {
       if (!canWrite) return articleId;
-      if (!orgId.trim()) return articleId;
+      if (!orgId.trim()) {
+        if (opts?.force) {
+          setFieldErrors({ org: "Choose who you are posting as." });
+          setError("Choose who you are posting as.");
+        }
+        return articleId;
+      }
       if (!meaningful && !opts?.force) return articleId;
 
       setSaveState("saving");
@@ -265,13 +271,14 @@ export default function NewsComposerPage() {
             ...buildPatch("draft"),
             title: title.trim() || "Untitled draft",
             status: "draft",
-          })) as { id?: string };
-          if (!created?.id) throw new Error("Could not create draft");
-          setArticleId(created.id);
-          rememberComposerDraftId(created.id);
+          })) as { id?: string } | null;
+          const id = String(created?.id ?? "").trim();
+          if (!id) throw new Error("Could not create draft");
+          setArticleId(id);
+          rememberComposerDraftId(id);
           setSaveState("saved");
           saveOrgComposerPrefs(orgId, { category, source: source.trim() });
-          return created.id;
+          return id;
         }
         await postAdminResponse(`/api/admin/news/${articleId}/actions`, {
           action: "save",
@@ -282,8 +289,9 @@ export default function NewsComposerPage() {
         return articleId;
       } catch (err) {
         setSaveState("failed");
-        setError(err instanceof Error ? err.message : "Save failed");
-        return null;
+        const message = err instanceof Error ? err.message : "Save failed";
+        setError(message);
+        throw err instanceof Error ? err : new Error(message);
       }
     },
     [articleId, body, buildPatch, canWrite, category, meaningful, orgId, source, title],
@@ -294,7 +302,7 @@ export default function NewsComposerPage() {
     if (!canWrite || !orgId || !meaningful) return;
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
     autosaveTimer.current = setTimeout(() => {
-      void persistDraft();
+      void persistDraft().catch(() => undefined);
     }, 1400);
     return () => {
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
@@ -312,7 +320,11 @@ export default function NewsComposerPage() {
     try {
       let id = articleId;
       if (!id && orgId) {
-        id = await persistDraft({ force: true });
+        try {
+          id = await persistDraft({ force: true });
+        } catch {
+          id = null;
+        }
       }
       const needsCover =
         kind === "video" && imageUrls.length === 0;
@@ -392,12 +404,7 @@ export default function NewsComposerPage() {
     const key = idempotencyRef.current || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     idempotencyRef.current = key;
     try {
-      let id = articleId;
-      if (!id) {
-        id = await persistDraft({ force: true });
-      } else {
-        await persistDraft({ force: true });
-      }
+      const id = await persistDraft({ force: true });
       if (!id) throw new Error("Could not save draft before publish");
 
       await postAdminResponse(`/api/admin/news/${id}/actions`, {
@@ -432,8 +439,12 @@ export default function NewsComposerPage() {
       setFieldErrors({ org: "Choose who you are posting as." });
       return;
     }
-    const id = await persistDraft({ force: true });
-    if (id) setSuccess({ id, published: false });
+    try {
+      const id = await persistDraft({ force: true });
+      if (id) setSuccess({ id, published: false });
+    } catch {
+      // persistDraft already set error
+    }
   };
 
   const createAnother = () => {
