@@ -151,7 +151,7 @@ create unique index if not exists radio_chat_reports_once_idx
 create index if not exists radio_chat_reports_stream_idx
   on public.radio_chat_reports (stream_id, created_at desc);
 
--- Do not publish this table to supabase_realtime. Delivery is Broadcast.
+-- Do not add this table to a Postgres publication. Delivery is Broadcast.
 
 alter table public.radio_chat_messages enable row level security;
 alter table public.radio_chat_mutes enable row level security;

@@ -294,7 +294,7 @@ export async function POST(
 
   return NextResponse.json({
     ok: true,
-    source: "supabase",
+    source: "table_client",
     data: insert.data,
     warning: created.payload.error || created.payload.message || null,
   });

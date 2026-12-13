@@ -67,9 +67,3 @@ create policy live_events_admin_write on public.live_events
 grant select, insert, update, delete on public.live_events to authenticated;
 grant select on public.live_events to anon;
 
-do $$
-begin
-  execute 'alter publication supabase_realtime add table public.live_events';
-exception
-  when duplicate_object then null;
-end $$;

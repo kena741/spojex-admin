@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
-import { loadRecentOrgs, rememberRecentOrg } from "@/lib/news-composer-prefs";
+import {
+  clearRecentOrgs,
+  loadRecentOrgs,
+  rememberRecentOrg,
+  syncRecentOrgs,
+  type RecentOrg,
+} from "@/lib/news-composer-prefs";
 import { getSpojexClient } from "@/lib/spojex/client";
 import { toBackendMediaUrl } from "@/lib/spojex-media";
 import type { OrganizationRow } from "@/lib/types";
@@ -25,42 +31,50 @@ export function PostingAs({ value, org, disabled, locked, onChange }: PostingAsP
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [orgs, setOrgs] = useState<PostingOrg[]>([]);
-  const [recent, setRecent] = useState<PostingOrg[]>([]);
+  const [recent, setRecent] = useState<RecentOrg[]>([]);
   const [loading, setLoading] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
 
+  const fetchOrgs = useCallback(async (): Promise<PostingOrg[] | null> => {
+    try {
+      const { data, error } = await getSpojexClient()
+        .from("organizations")
+        .select("id, name, public_id, logo_url, is_platform, verified, archived_at, deleted_at")
+        .is("deleted_at", null)
+        .is("archived_at", null)
+        .order("is_platform", { ascending: false })
+        .order("name")
+        .limit(500);
+      if (error) return null;
+      const rows = ((data ?? []) as Array<PostingOrg & { archived_at?: string | null; deleted_at?: string | null }>)
+        .filter((item) => !item.archived_at && !item.deleted_at)
+        .map(({ archived_at: _a, deleted_at: _d, ...rest }) => rest);
+      setOrgs(rows);
+      // Rewrite stored recents from live data so verified / name / logo are never stale.
+      setRecent(syncRecentOrgs(rows));
+      return rows;
+    } catch {
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
-    setRecent(loadRecentOrgs() as PostingOrg[]);
+    setRecent(loadRecentOrgs());
     void (async () => {
-      try {
-        const { data } = await getSpojexClient()
-          .from("organizations")
-          .select("id, name, public_id, logo_url, is_platform, verified, archived_at, deleted_at")
-          .is("deleted_at", null)
-          .is("archived_at", null)
-          .order("is_platform", { ascending: false })
-          .order("name")
-          .limit(500);
-        const rows = ((data ?? []) as Array<PostingOrg & { archived_at?: string | null; deleted_at?: string | null }>)
-          .filter((item) => !item.archived_at && !item.deleted_at)
-          .map(({ archived_at: _a, deleted_at: _d, ...rest }) => rest);
-        setOrgs(rows);
-        setRecent((prev) => {
-          const activeIds = new Set(rows.map((item) => item.id));
-          return prev.filter((item) => activeIds.has(item.id));
-        });
-        if (value && !org) {
-          const match = rows.find((item) => item.id === value);
-          if (match) onChange(match.id, match);
-        }
-      } catch {
-        // ignore
-      } finally {
-        setLoading(false);
+      const rows = await fetchOrgs();
+      if (rows && value && !org) {
+        const match = rows.find((item) => item.id === value);
+        if (match) onChange(match.id, match);
       }
+      setLoading(false);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once from value
   }, []);
+
+  // Refresh live org data (and with it the stored recents) each time the picker opens.
+  useEffect(() => {
+    if (open && !loading) void fetchOrgs();
+  }, [open, loading, fetchOrgs]);
 
   useEffect(() => {
     if (!open) return;
@@ -90,9 +104,22 @@ export function PostingAs({ value, org, disabled, locked, onChange }: PostingAsP
 
   const selected = org || orgs.find((item) => item.id === value) || null;
 
+  // Recent entries render from the live org rows, never from the stored snapshot.
+  const recentOrgs = useMemo(() => {
+    const byId = new Map(orgs.map((item) => [item.id, item]));
+    return recent
+      .map((item) => byId.get(item.id))
+      .filter((item): item is PostingOrg => Boolean(item));
+  }, [orgs, recent]);
+
+  const clearRecent = () => {
+    clearRecentOrgs();
+    setRecent([]);
+  };
+
   const pick = (next: PostingOrg) => {
     rememberRecentOrg(next);
-    setRecent(loadRecentOrgs() as PostingOrg[]);
+    setRecent(loadRecentOrgs());
     onChange(next.id, next);
     setOpen(false);
     setQuery("");
@@ -143,22 +170,27 @@ export function PostingAs({ value, org, disabled, locked, onChange }: PostingAsP
             />
           </div>
           <div className="max-h-72 overflow-y-auto py-1">
-            {!query.trim() && recent.length > 0 ? (
-              <div className="px-3 py-1.5 text-[11px] font-medium uppercase text-text-hint">
-                Recent
+            {!query.trim() && recentOrgs.length > 0 ? (
+              <div className="flex items-center justify-between px-3 py-1.5">
+                <span className="text-[11px] font-medium uppercase text-text-hint">Recent</span>
+                <button
+                  type="button"
+                  onClick={clearRecent}
+                  className="rounded px-1.5 py-0.5 text-[11px] font-medium text-text-secondary hover:bg-muted hover:text-text-primary"
+                >
+                  Clear
+                </button>
               </div>
             ) : null}
             {!query.trim()
-              ? recent
-                  .filter((item) => orgs.some((org) => org.id === item.id))
-                  .map((item) => (
-                    <OrgOption
-                      key={`recent-${item.id}`}
-                      org={item}
-                      selected={item.id === value}
-                      onPick={pick}
-                    />
-                  ))
+              ? recentOrgs.map((item) => (
+                <OrgOption
+                  key={`recent-${item.id}`}
+                  org={item}
+                  selected={item.id === value}
+                  onPick={pick}
+                />
+              ))
               : null}
             <div className="px-3 py-1.5 text-[11px] font-medium uppercase text-text-hint">
               {query.trim() ? "Results" : "All"}

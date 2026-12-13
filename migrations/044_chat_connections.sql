@@ -925,7 +925,7 @@ create policy chat_media_select on storage.objects
   );
 
 -- ---------------------------------------------------------------------------
--- Realtime
+-- Replica identity (logical decoding / CDC consumers)
 -- ---------------------------------------------------------------------------
 
 alter table public.messages replica identity full;
@@ -933,35 +933,5 @@ alter table public.conversations replica identity full;
 alter table public.connection_requests replica identity full;
 alter table public.notifications replica identity full;
 alter table public.conversation_members replica identity full;
-
-do $$
-begin
-  execute 'alter publication supabase_realtime add table public.messages';
-exception when duplicate_object then null;
-end $$;
-
-do $$
-begin
-  execute 'alter publication supabase_realtime add table public.conversations';
-exception when duplicate_object then null;
-end $$;
-
-do $$
-begin
-  execute 'alter publication supabase_realtime add table public.connection_requests';
-exception when duplicate_object then null;
-end $$;
-
-do $$
-begin
-  execute 'alter publication supabase_realtime add table public.notifications';
-exception when duplicate_object then null;
-end $$;
-
-do $$
-begin
-  execute 'alter publication supabase_realtime add table public.conversation_members';
-exception when duplicate_object then null;
-end $$;
 
 notify pgrst, 'reload schema';

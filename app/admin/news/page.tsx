@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import AdminPageHeader from "@/components/admin-header";
+import NewsMissingPreviews from "@/components/news-missing-previews";
 import {
   AdminEmpty,
   AdminErrorAlert,
@@ -352,6 +353,8 @@ export default function NewsPage() {
           </button>
         </div>
       ) : null}
+
+      {canWrite ? <NewsMissingPreviews onChanged={() => void refresh()} /> : null}
 
       <AdminFilterPanel>
         <div className="grid gap-3 lg:grid-cols-3 xl:grid-cols-6">

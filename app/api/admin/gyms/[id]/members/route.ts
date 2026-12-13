@@ -118,7 +118,7 @@ export async function GET(
     pythonError = "No admin session token for Python gyms API";
   }
 
-  // Fallback: service-role Supabase roster (same pattern as /plans).
+  // Fallback: Spojex table-client roster (same pattern as /plans).
   const q = (incoming.searchParams.get("q") || "").trim();
   const page = Math.max(1, Number(incoming.searchParams.get("page") || 1) || 1);
   const pageSize = Math.min(
@@ -173,7 +173,7 @@ export async function GET(
       total: Number(simple.count ?? rows.length),
       page,
       page_size: pageSize,
-      source: "supabase",
+      source: "table_client",
       warning: pythonError,
     });
   }
@@ -184,7 +184,7 @@ export async function GET(
     total: Number(count ?? rows.length),
     page,
     page_size: pageSize,
-    source: "supabase",
+    source: "table_client",
     warning: pythonError,
   });
 }

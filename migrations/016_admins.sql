@@ -1,5 +1,5 @@
 -- SpoJex Admin: staff login + multiple roles.
--- Run in Supabase SQL editor (same project as spojext_superapp).
+-- Run against Spojex Postgres (same DB as spojext_superapp).
 -- Safe to re-run.
 
 create extension if not exists pgcrypto;

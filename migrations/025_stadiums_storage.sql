@@ -1,5 +1,5 @@
 -- Public stadium cover images bucket + admin write policies.
--- Run in SpoJex Supabase SQL editor. Safe to re-run.
+-- Run against Spojex Postgres. Safe to re-run.
 
 insert into storage.buckets (id, name, public)
 values ('stadiums', 'stadiums', true)

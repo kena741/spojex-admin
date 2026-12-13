@@ -1,5 +1,5 @@
 -- Public event cover and gallery images bucket + admin write policies.
--- Run in SpoJex Supabase SQL editor after 038_events_tickets.sql. Safe to re-run.
+-- Run against Spojex Postgres after 038_events_tickets.sql. Safe to re-run.
 
 insert into storage.buckets (id, name, public)
 values ('events', 'events', true)

@@ -1,6 +1,6 @@
 -- Recreate marketplace tables removed when public.profiles was dropped (006).
 -- provider_id / requester_id → public.users(id). RLS uses users.user_id = auth.uid().
--- Run in Supabase SQL editor after 016.
+-- Run against Spojex Postgres after 016.
 
 create table if not exists public.service_categories (
   id text primary key,

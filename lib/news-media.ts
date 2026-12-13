@@ -205,18 +205,21 @@ function _frameLooksBlank(ctx: CanvasRenderingContext2D, width: number, height: 
 }
 
 /**
- * Grab an early frame from a local video file as a JPEG cover.
+ * Grab an early frame from a video as a JPEG cover: a local file, or the URL
+ * of an uploaded video (the browser reads only the start of it, so this also
+ * works for clips too large for the server-side poster extract).
  * Used when admin uploads Sport news video without a separate cover image
  * so the feed doesn't fall back to a blank tile.
  */
 export async function captureVideoCoverFile(
-  source: File,
+  source: File | string,
   opts?: { seekSeconds?: number },
 ): Promise<File> {
   if (typeof document === "undefined") {
     throw new Error("Cover capture requires a browser.");
   }
-  const objectUrl = URL.createObjectURL(source);
+  const isUrl = typeof source === "string";
+  const objectUrl = isUrl ? source : URL.createObjectURL(source);
   try {
     const video = document.createElement("video");
     video.muted = true;
@@ -319,6 +322,6 @@ export async function captureVideoCoverFile(
       type: "image/jpeg",
     });
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    if (!isUrl) URL.revokeObjectURL(objectUrl);
   }
 }

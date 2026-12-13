@@ -41,7 +41,7 @@ export async function GET(request: Request) {
         return NextResponse.json({ ...payload, source: "python" });
       }
     } catch {
-      // fall through to local Supabase
+      // fall through to Spojex table client
     }
   }
 
