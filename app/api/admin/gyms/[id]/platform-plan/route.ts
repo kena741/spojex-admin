@@ -44,6 +44,46 @@ async function pythonFetch(path: string, init?: RequestInit) {
   return { ok: res.ok, status: res.status, payload };
 }
 
+type AdminDb = {
+  from: (table: string) => any;
+};
+
+/** Resolve a platform plan the same way the dropdown loads them (Python first). */
+async function resolvePlatformPlan(
+  client: AdminDb,
+  planId: string,
+): Promise<{ plan: PlanRow | null; error?: string }> {
+  const plansPython = await pythonFetch("/api/v1/admin/app-membership-plans");
+  if (plansPython.ok && Array.isArray(plansPython.payload.data)) {
+    const plans = plansPython.payload.data as PlanRow[];
+    const hit =
+      plans.find((p) => String(p.id) === planId) ||
+      plans.find((p) => (p.slug || "").toLowerCase() === planId.toLowerCase()) ||
+      null;
+    if (hit) return { plan: hit };
+  }
+
+  const local = await client
+    .from("app_membership_plans")
+    .select("id, slug, name, price_amount, currency, billing_period, modules, is_active")
+    .eq("id", planId)
+    .maybeSingle();
+  if (local.error) {
+    return { plan: null, error: local.error.message as string };
+  }
+  if (local.data) return { plan: local.data as PlanRow };
+
+  const bySlug = await client
+    .from("app_membership_plans")
+    .select("id, slug, name, price_amount, currency, billing_period, modules, is_active")
+    .eq("slug", planId.toLowerCase())
+    .maybeSingle();
+  if (bySlug.data) return { plan: bySlug.data as PlanRow };
+  if (bySlug.error) return { plan: null, error: bySlug.error.message as string };
+
+  return { plan: null };
+}
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -158,19 +198,24 @@ export async function POST(
     return NextResponse.json({ ok: true, cleared: true });
   }
 
-  const planId = (body.plan_id || "").trim();
-  if (!planId) {
+  const planIdRaw = (body.plan_id || "").trim();
+  if (!planIdRaw) {
     return NextResponse.json({ error: "Select a Spojex platform plan" }, { status: 400 });
   }
 
-  const planRes = await auth.context.client
-    .from("app_membership_plans")
-    .select("id, slug, name, price_amount")
-    .eq("id", planId)
-    .maybeSingle();
-  if (planRes.error || !planRes.data) {
-    return NextResponse.json({ error: "Platform plan not found" }, { status: 404 });
+  const resolved = await resolvePlatformPlan(auth.context.client, planIdRaw);
+  if (!resolved.plan?.id) {
+    return NextResponse.json(
+      {
+        error: resolved.error
+          ? `Platform plan lookup failed: ${resolved.error}`
+          : "Platform plan not found",
+      },
+      { status: 404 },
+    );
   }
+  const plan = resolved.plan;
+  const planId = String(plan.id);
 
   const starts = body.starts_on?.trim() || new Date().toISOString().slice(0, 10);
   let ends = body.ends_on?.trim() || "";
@@ -189,7 +234,7 @@ export async function POST(
     status: "active",
     user_id: gymRes.data.owner_user_id || null,
     gym_id: gymId,
-    note: (body.note || "").trim() || `Admin assigned ${planRes.data.name} on gym detail`,
+    note: (body.note || "").trim() || `Admin assigned ${plan.name} on gym detail`,
     screenshot_url: (body.screenshot_url || "").trim(),
   };
 
@@ -198,6 +243,17 @@ export async function POST(
     body: JSON.stringify(memberPayload),
   });
   if (created.ok) {
+    // Ensure gym denorm columns are visible even if Python response shape varies.
+    await auth.context.client
+      .from("gyms")
+      .update({
+        status: "active",
+        verification_status: "verified",
+        app_plan_id: planId,
+        app_plan_slug: plan.slug || "",
+        monthly_payment: Number(plan.price_amount) || 0,
+      })
+      .eq("id", gymId);
     return NextResponse.json({ ok: true, source: "python", data: created.payload });
   }
 
@@ -231,8 +287,8 @@ export async function POST(
       status: "active",
       verification_status: "verified",
       app_plan_id: planId,
-      app_plan_slug: planRes.data.slug,
-      monthly_payment: Number(planRes.data.price_amount) || 0,
+      app_plan_slug: plan.slug || "",
+      monthly_payment: Number(plan.price_amount) || 0,
     })
     .eq("id", gymId);
 
