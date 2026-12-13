@@ -74,6 +74,22 @@ export function PersonIdentityForm({
           value={user.country}
           onSave={(value) => onSave({ country: value })}
         />
+        <label className="flex items-start gap-3 rounded-lg border border-border bg-canvas/40 px-3 py-3 sm:col-span-2">
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
+            checked={Boolean(user.is_legend)}
+            disabled={saving}
+            onChange={(event) => void onSave({ is_legend: event.target.checked })}
+          />
+          <span>
+            <span className="block text-sm font-medium text-text-primary">Sport legend</span>
+            <span className="mt-0.5 block text-xs text-text-hint">
+              Prefer this person in Discover “Recommended for you” while the graph is still thin
+              (launch cold-start). Turn off once organic suggestions are strong enough.
+            </span>
+          </span>
+        </label>
       </div>
     </PersonSection>
   );

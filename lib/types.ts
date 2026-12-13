@@ -24,6 +24,8 @@ export type UserRow = {
   phone: string | null;
   email: string | null;
   verified: boolean;
+  /** Admin-curated sport legend — preferred in Discover People cold-start. */
+  is_legend?: boolean;
   created_at: string;
   updated_at: string;
   active_roles?: Array<{

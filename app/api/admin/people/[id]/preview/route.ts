@@ -20,7 +20,7 @@ export async function GET(_request: Request, ctx: Ctx) {
   const { data: user, error } = await client
     .from("users")
     .select(
-      "id, display_name, full_name, username, email, phone, role, avatar_url, verified, city, country, headline, bio, created_at, updated_at, deleted_at, active_roles",
+      "id, display_name, full_name, username, email, phone, role, avatar_url, verified, is_legend, city, country, headline, bio, created_at, updated_at, deleted_at, active_roles",
     )
     .eq("id", id)
     .maybeSingle();

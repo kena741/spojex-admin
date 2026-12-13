@@ -33,6 +33,7 @@ type PersonRow = {
   role: string;
   avatar_url: string | null;
   verified: boolean;
+  is_legend?: boolean;
   city: string;
   country: string;
   created_at: string;
@@ -86,6 +87,7 @@ export default function PeopleDirectoryPage() {
   const q = searchParams.get("q") || "";
   const profile = searchParams.get("profile") || "all";
   const verified = searchParams.get("verified") || "all";
+  const legend = searchParams.get("legend") || "all";
   const status = searchParams.get("status") || "active";
   const page = Math.max(Number(searchParams.get("page") || 1) || 1, 1);
   const previewId = searchParams.get("preview");
@@ -104,7 +106,7 @@ export default function PeopleDirectoryPage() {
 
   type PeopleListData = { rows: PersonRow[]; total: number; summary: Summary | null };
 
-  const listKey = adminCacheKey(["people", "list", page, profile, verified, status, q]);
+  const listKey = adminCacheKey(["people", "list", page, profile, verified, legend, status, q]);
   const {
     data: listData,
     loading,
@@ -119,6 +121,7 @@ export default function PeopleDirectoryPage() {
         page_size: String(PAGE_SIZE),
         profile,
         verified,
+        legend,
         status,
       });
       if (q) params.set("q", q);
@@ -250,14 +253,16 @@ export default function PeopleDirectoryPage() {
       <AdminFilterPanel>
         <div className="mb-2 flex flex-wrap gap-1.5">
           {[
-            { label: "All people", patch: { profile: null, verified: null, status: "active" } },
+            { label: "All people", patch: { profile: null, verified: null, legend: null, status: "active" } },
             { label: "Athletes", patch: { profile: "athlete", status: "active" } },
+            { label: "Legends", patch: { legend: "yes", status: "active" } },
             { label: "Unverified", patch: { verified: "no", status: "active" } },
             { label: "Restricted", patch: { status: "restricted" } },
           ].map((view) => {
             const active =
               (view.patch.profile ?? "all") === profile &&
               (view.patch.verified ?? "all") === verified &&
+              (view.patch.legend ?? "all") === legend &&
               (view.patch.status ?? "active") === status &&
               !q;
             return (
@@ -268,6 +273,7 @@ export default function PeopleDirectoryPage() {
                   writeParams({
                     profile: view.patch.profile ?? null,
                     verified: view.patch.verified ?? null,
+                    legend: view.patch.legend ?? null,
                     status: view.patch.status ?? "active",
                     q: null,
                     page: "1",
@@ -400,6 +406,9 @@ export default function PeopleDirectoryPage() {
                     <StatusBadge tone={verifiedTone(row.verified)}>
                       {row.verified ? "Verified" : "Unverified"}
                     </StatusBadge>
+                    {row.is_legend ? (
+                      <StatusBadge tone="info">Legend</StatusBadge>
+                    ) : null}
                     {row.verification_request_status ? (
                       <span className="text-[10px] text-text-hint">
                         Req: {verificationStatusLabel(row.verification_request_status)}

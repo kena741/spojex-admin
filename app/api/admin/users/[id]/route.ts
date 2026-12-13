@@ -18,6 +18,7 @@ const allowed = [
   "phone",
   "email",
   "verified",
+  "is_legend",
   "avatar_url",
   "cover_url",
 ] as const;

@@ -35,6 +35,7 @@ export async function GET(request: Request) {
   const q = (url.searchParams.get("q") ?? "").trim().replace(/[%(),]/g, " ");
   const profile = (url.searchParams.get("profile") ?? "all") as ProfileKind;
   const verified = (url.searchParams.get("verified") ?? "all").trim();
+  const legend = (url.searchParams.get("legend") ?? "all").trim();
   const status = (url.searchParams.get("status") ?? "active").trim(); // active | restricted | all
   const orgId = (url.searchParams.get("org_id") ?? "").trim();
   const registeredFrom = (url.searchParams.get("from") ?? "").trim();
@@ -114,7 +115,7 @@ export async function GET(request: Request) {
   let query = client
     .from("users")
     .select(
-      "id, user_id, display_name, full_name, username, email, phone, role, avatar_url, verified, city, country, created_at, updated_at, deleted_at, active_roles",
+      "id, user_id, display_name, full_name, username, email, phone, role, avatar_url, verified, is_legend, city, country, created_at, updated_at, deleted_at, active_roles",
       { count: "exact" },
     );
 
@@ -123,6 +124,8 @@ export async function GET(request: Request) {
 
   if (verified === "yes") query = query.eq("verified", true);
   if (verified === "no") query = query.eq("verified", false);
+  if (legend === "yes") query = query.eq("is_legend", true);
+  if (legend === "no") query = query.eq("is_legend", false);
 
   if (registeredFrom) query = query.gte("created_at", registeredFrom);
   if (registeredTo) query = query.lte("created_at", registeredTo);

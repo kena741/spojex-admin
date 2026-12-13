@@ -14,7 +14,7 @@ import {
 } from "@/lib/types";
 
 const userSelect =
-  "id, user_id, display_name, full_name, username, email, phone, role, avatar_url, cover_url, verified, city, country, headline, bio, currency, website, created_at, updated_at, deleted_at";
+  "id, user_id, display_name, full_name, username, email, phone, role, avatar_url, cover_url, verified, is_legend, city, country, headline, bio, currency, website, created_at, updated_at, deleted_at";
 
 /**
  * Person detail snapshot. Role extras come from GET /api/v1/profiles/{id}
