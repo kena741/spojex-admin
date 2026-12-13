@@ -27,6 +27,7 @@ import {
   type AdminRowMenuItem,
 } from "@/components/admin-layout";
 import { StatusBadge, type StatusTone } from "@/components/status-badge";
+import { GymPlatformSubscriptionCard } from "@/components/gym-platform-subscription-card";
 import { gymAllowedActions } from "@/lib/gym-actions";
 import {
   gymCategories,
@@ -111,6 +112,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 const SETTINGS_SECTIONS = [
+  { id: "platform", label: "Spojex plan" },
   { id: "profile", label: "Profile & location" },
   { id: "media", label: "Media" },
   { id: "staff", label: "Staff & Access" },
@@ -1038,7 +1040,15 @@ function GymWorkspaceView() {
       </div>
 
       {route.tab === "overview" ? (
-        <OverviewTab gym={gym} ws={ws} catalog={catalog} navigate={navigate} />
+        <OverviewTab
+          id={id}
+          gym={gym}
+          ws={ws}
+          catalog={catalog}
+          canWrite={canWrite}
+          navigate={navigate}
+          reload={reload}
+        />
       ) : null}
       {route.tab === "members" ? (
         <MembersTab
@@ -1118,15 +1128,21 @@ function GymWorkspaceView() {
 // ---------------------------------------------------------------------------
 
 function OverviewTab({
+  id,
   gym,
   ws,
   catalog,
+  canWrite,
   navigate,
+  reload,
 }: {
+  id: string;
   gym: GymRow;
   ws: GymWorkspace | null;
   catalog: GymCategoryRow[];
+  canWrite: boolean;
   navigate: Navigate;
+  reload: () => Promise<void>;
 }) {
   const ov = ws?.overview ?? null;
   const period = ov?.period ?? null;
@@ -1226,6 +1242,9 @@ function OverviewTab({
             <Field label="Followers">
               {gymMetricLabel(ov?.followers ?? gym.follower_count)}
             </Field>
+            <Field label="Spojex platform plan">
+              {(gym.app_plan_slug || "").trim() || "None (Starter ceiling)"}
+            </Field>
             <Field label="Monthly platform fee">
               {gymPlatformFeeLabel(gymNum(gym.monthly_payment))}
             </Field>
@@ -1241,6 +1260,12 @@ function OverviewTab({
             </p>
           ) : null}
         </Card>
+
+        <GymPlatformSubscriptionCard
+          gymId={id}
+          canWrite={canWrite}
+          onChanged={() => void reload()}
+        />
       </div>
 
       <div className="min-w-0 space-y-6">
@@ -3008,6 +3033,13 @@ function SettingsTab({
       </nav>
 
       <div className="min-w-0">
+        {section === "platform" ? (
+          <GymPlatformSubscriptionCard
+            gymId={id}
+            canWrite={canWrite}
+            onChanged={() => void reload()}
+          />
+        ) : null}
         {section === "profile" ? (
           <ProfileSection
             id={id}

@@ -340,6 +340,9 @@ export type GymRow = {
   rating_count?: number | null;
   /** Monthly platform fee in ETB (not a commission percent). */
   monthly_payment: number | null;
+  /** Spojex SaaS plan (Starter / Professional / Business). */
+  app_plan_id?: string | null;
+  app_plan_slug?: string | null;
   /** Per-transaction platform commission % (payment flow; not edited as monthly fee). */
   commission_pct: number | null;
   membership_summary?: {
