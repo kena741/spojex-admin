@@ -599,6 +599,14 @@ export default function NewsDetailPage() {
                   />
                 </label>
               ) : null}
+              <NewsLinkFields
+                linkUrl={draft.link_url}
+                linkLabel={draft.link_label}
+                disabled={!canWrite}
+                onChange={({ linkUrl, linkLabel }) =>
+                  setDraft({ ...draft, link_url: linkUrl, link_label: linkLabel })
+                }
+              />
               <label className="text-sm">
                 <span className="mb-1 block text-text-secondary">Category</span>
                 <select
