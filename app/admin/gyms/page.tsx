@@ -40,8 +40,10 @@ import {
   gymCategories,
   gymCategoryLabel,
   gymFeatureLabel,
+  gymListingTone,
   gymPlatformFeeLabel,
   gymRatingLabel,
+  gymStatusLabel,
   gymStatuses,
   gymVerificationStatuses,
   type GymCategoryRow,
@@ -322,7 +324,7 @@ function GymCard({
 
       {/* Badges */}
       <div className="mb-3 flex flex-wrap gap-1.5">
-        <StatusBadge tone={requestTone(row.status)}>{row.status}</StatusBadge>
+        <StatusBadge tone={gymListingTone(row.status)}>{gymStatusLabel(row.status)}</StatusBadge>
         <StatusBadge tone={requestTone(row.verification_status)}>
           {row.verification_status.replace(/_/g, " ")}
         </StatusBadge>
@@ -1204,7 +1206,9 @@ export default function GymsAdminPage() {
                         {row.owner_name || "-"}
                       </td>
                       <td className="px-4 py-3">
-                        <StatusBadge tone={requestTone(row.status)}>{row.status}</StatusBadge>
+                        <StatusBadge tone={gymListingTone(row.status)}>
+                          {gymStatusLabel(row.status)}
+                        </StatusBadge>
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge tone={requestTone(row.verification_status)}>

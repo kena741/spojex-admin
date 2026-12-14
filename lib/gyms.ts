@@ -1,4 +1,10 @@
-export type GymStatus = "pending" | "active" | "inactive" | "rejected" | "deleted";
+export type GymStatus =
+  | "pending"
+  | "active"
+  | "inactive"
+  | "rejected"
+  | "archived"
+  | "deleted"; // legacy tombstone; treat like archived
 
 export type GymVerificationStatus =
   | "pending"
@@ -81,8 +87,13 @@ export const gymStatuses: { id: GymStatus; label: string }[] = [
   { id: "active", label: "Active" },
   { id: "inactive", label: "Inactive" },
   { id: "rejected", label: "Rejected" },
-  { id: "deleted", label: "Deleted" },
+  { id: "archived", label: "Archived" },
 ];
+
+export function isGymArchived(status?: string | null) {
+  const s = (status || "").toLowerCase();
+  return s === "archived" || s === "deleted";
+}
 
 export const gymVerificationStatuses: { id: GymVerificationStatus; label: string }[] = [
   { id: "pending", label: "Pending" },
@@ -125,6 +136,7 @@ export function gymStaffRoleLabel(role?: string | null) {
 
 export function gymStatusLabel(status?: string | null) {
   if (!status) return "-";
+  if (isGymArchived(status)) return "Archived";
   return gymStatuses.find((item) => item.id === status)?.label ?? status.replace(/_/g, " ");
 }
 
@@ -410,16 +422,11 @@ export function gymVerificationTone(status?: string | null): GymUiTone {
 }
 
 export function gymListingTone(status?: string | null): GymUiTone {
-  switch ((status ?? "").toLowerCase()) {
-    case "active":
-      return "success";
-    case "pending":
-      return "warning";
-    case "rejected":
-      return "danger";
-    default:
-      return "neutral";
-  }
+  const s = (status ?? "").toLowerCase();
+  if (s === "active") return "success";
+  if (s === "pending") return "warning";
+  if (s === "rejected" || s === "deleted" || s === "archived") return "danger";
+  return "neutral";
 }
 
 export function gymFeatureTone(status?: string | null, isFeatured?: boolean | null): GymUiTone {

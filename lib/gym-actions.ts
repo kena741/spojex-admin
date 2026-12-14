@@ -1,4 +1,5 @@
 import type { GymRow } from "@/lib/gyms";
+import { isGymArchived } from "@/lib/gyms";
 
 export type GymActionId =
   | "approve_listing"
@@ -8,6 +9,7 @@ export type GymActionId =
   | "deactivate_listing"
   | "reject_listing"
   | "delete_gym"
+  | "restore_gym"
   | "purge_gym"
   | "suspend"
   | "reactivate"
@@ -39,10 +41,12 @@ export function gymAllowedActions(row: GymRow): GymAction[] {
   const listing = (row.status || "").toLowerCase();
   const verification = (row.verification_status || "").toLowerCase();
   const feature = (row.feature_status || "").toLowerCase();
+  const archived = isGymArchived(listing);
   const isActiveVerified = listing === "active" && verification === "verified";
 
   // Never show Approve when verification is already complete.
   if (
+    !archived &&
     !isActiveVerified &&
     verification !== "verified" &&
     ["pending", "inactive", "rejected"].includes(listing)
@@ -55,11 +59,11 @@ export function gymAllowedActions(row: GymRow): GymAction[] {
     });
   }
 
-  if (verification === "pending") {
+  if (!archived && verification === "pending") {
     actions.push({ id: "mark_under_review", label: "Mark under review" });
   }
 
-  if (verification === "verified") {
+  if (!archived && verification === "verified") {
     actions.push({
       id: "revoke_verification",
       label: "Revoke verification",
@@ -69,9 +73,9 @@ export function gymAllowedActions(row: GymRow): GymAction[] {
   }
 
   // One visibility axis: Suspend / Reactivate (not also Deactivate / Activate).
-  if (listing === "inactive" || verification === "suspended") {
+  if (!archived && (listing === "inactive" || verification === "suspended")) {
     actions.push({ id: "reactivate", label: "Reactivate", tone: "success" });
-  } else if (listing !== "deleted" && listing !== "rejected") {
+  } else if (!archived && listing !== "rejected") {
     actions.push({
       id: "suspend",
       label: "Suspend",
@@ -80,7 +84,7 @@ export function gymAllowedActions(row: GymRow): GymAction[] {
     });
   }
 
-  if (listing !== "rejected" && verification !== "rejected") {
+  if (!archived && listing !== "rejected" && verification !== "rejected") {
     actions.push({
       id: "reject_listing",
       label: "Reject",
@@ -89,35 +93,44 @@ export function gymAllowedActions(row: GymRow): GymAction[] {
     });
   }
 
-  if (feature === "pending") {
-    actions.push({ id: "feature_approve", label: "Approve featuring", tone: "success" });
-    actions.push({
-      id: "feature_reject",
-      label: "Reject featuring",
-      tone: "danger",
-      needsReason: true,
-    });
-  } else {
-    actions.push({
-      id: "feature_toggle",
-      label: row.is_featured ? "Remove featuring" : "Mark featured",
-    });
+  if (!archived) {
+    if (feature === "pending") {
+      actions.push({ id: "feature_approve", label: "Approve featuring", tone: "success" });
+      actions.push({
+        id: "feature_reject",
+        label: "Reject featuring",
+        tone: "danger",
+        needsReason: true,
+      });
+    } else {
+      actions.push({
+        id: "feature_toggle",
+        label: row.is_featured ? "Remove featuring" : "Mark featured",
+      });
+    }
   }
 
-  if (listing !== "deleted") {
+  if (!archived) {
     actions.push({
       id: "delete_gym",
-      label: "Delete gym",
+      label: "Archive gym",
       tone: "danger",
       needsReason: true,
-      description: "Hides the gym from the app. Payment and membership history are kept.",
+      description:
+        "Hides the gym from the app. Payment and membership history are kept.",
     });
   } else {
+    actions.push({
+      id: "restore_gym",
+      label: "Restore from archive",
+      tone: "success",
+      description: "Restores the gym. Payment history is kept.",
+    });
     actions.push({
       id: "purge_gym",
       label: "Permanently delete",
       tone: "danger",
-      description: "Hard-deletes the gym row and associations. Soft-delete first.",
+      description: "Hard-deletes the archived gym and associations. Cannot be undone.",
     });
   }
 
@@ -142,6 +155,8 @@ export function gymActionPatch(
       return { action: "reject_listing" };
     case "delete_gym":
       return { action: "delete_gym" };
+    case "restore_gym":
+      return { action: "restore_gym" };
     case "purge_gym":
       return { action: "purge_gym" };
     case "suspend":

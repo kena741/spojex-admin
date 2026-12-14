@@ -110,7 +110,9 @@ export async function POST(
         .select("*", { count: "exact", head: true })
         .eq(check.column, id);
       // Soft-deleted gym tombs must not block org purge forever.
-      if (check.key === "gyms") query = query.neq("status", "deleted");
+      if (check.key === "gyms") {
+        query = query.not("status", "in", "(deleted,archived)");
+      }
       const { count, error } = await query;
       deps[check.key] = error ? null : count ?? 0;
     } catch {
@@ -162,12 +164,12 @@ export async function POST(
     await auth.context.client.from(table).delete().eq("organization_id", id);
   }
 
-  // Soft-deleted gym tombs still FK to organizations — detach before org DELETE.
+  // Archived gym tombs still FK to organizations — detach before org DELETE.
   await auth.context.client
     .from("gyms")
     .update({ organization_id: null })
     .eq("organization_id", id)
-    .eq("status", "deleted");
+    .in("status", ["deleted", "archived"]);
 
   const { error: deleteError } = await auth.context.client
     .from("organizations")

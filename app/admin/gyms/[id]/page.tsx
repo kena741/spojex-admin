@@ -311,9 +311,11 @@ function actionConsequence(action: UiAction, gym: GymRow, ws: GymWorkspace | nul
     case "reject_listing":
       return "Listing and verification are both set to Rejected.";
     case "delete_gym":
-      return "Gym is soft-deleted (status deleted), hidden from the app. Payments and memberships are kept.";
+      return "Gym is archived (hidden from the app). Payment and membership history are kept.";
+    case "restore_gym":
+      return "Gym is restored to inactive/pending. Payment history is kept.";
     case "purge_gym":
-      return "Gym row is permanently deleted from admin. This cannot be undone.";
+      return "Archived gym is permanently deleted. This cannot be undone.";
     case "suspend":
       return `Listing becomes inactive and verification is suspended. ${
         ws?.suspension_policy?.note ?? ws?.readiness?.suspension_policy?.note ?? ""

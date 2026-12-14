@@ -22,6 +22,7 @@ const PYTHON_ACTIONS = new Set([
   "deactivate_listing",
   "reject_listing",
   "delete_gym",
+  "restore_gym",
   "purge_gym",
   "suspend",
   "reactivate",

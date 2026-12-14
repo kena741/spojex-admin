@@ -78,7 +78,9 @@ async function dependencySummary(
         .select("*", { count: "exact", head: true })
         .eq(check.column, id);
       // Soft-deleted gym tombs must not block org purge forever.
-      if (check.key === "gyms") query = query.neq("status", "deleted");
+      if (check.key === "gyms") {
+        query = query.not("status", "in", "(deleted,archived)");
+      }
       const { count, error } = await query;
       deps[check.key] = error ? null : count ?? 0;
     } catch {
