@@ -50,7 +50,13 @@ import {
   type GymRow,
 } from "@/lib/gyms";
 import { adminCacheKey, invalidateAdminCache } from "@/lib/admin-session-cache";
-import { adminFetch, patchAdmin, postAdminResponse, uploadAdmin } from "@/lib/hooks";
+import {
+  adminFetch,
+  deleteAdmin,
+  patchAdmin,
+  postAdminResponse,
+  uploadAdmin,
+} from "@/lib/hooks";
 import { getSpojexClient } from "@/lib/spojex/client";
 import { useAdminPermissions } from "@/lib/use-admin-permissions";
 import { useAdminQuery } from "@/lib/use-admin-query";
@@ -633,17 +639,13 @@ export default function GymsAdminPage() {
       if (!prompted?.trim()) return;
       reason = prompted.trim();
     }
-    const patch = gymActionPatch(actionId);
-    if (!patch) return;
     setBusyId(id);
     setError(null);
     try {
-      const result = (await patchAdmin(`/api/admin/gyms/${id}`, {
-        ...patch,
-        ...(reason ? { reason } : {}),
-        idempotency_key: `${id}:${actionId}:${Date.now()}`,
-      })) as { permanently_deleted?: boolean } | null;
-      if (actionId === "purge_gym" || result?.permanently_deleted) {
+      if (actionId === "purge_gym") {
+        await deleteAdmin(`/api/admin/gyms/${id}`, {
+          idempotency_key: `${id}:purge_gym:${Date.now()}`,
+        });
         setListData((prev) =>
           prev
             ? {
@@ -656,6 +658,13 @@ export default function GymsAdminPage() {
         invalidateAdminCache("gyms");
         return;
       }
+      const patch = gymActionPatch(actionId);
+      if (!patch) return;
+      await patchAdmin(`/api/admin/gyms/${id}`, {
+        ...patch,
+        ...(reason ? { reason } : {}),
+        idempotency_key: `${id}:${actionId}:${Date.now()}`,
+      });
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Action failed");

@@ -23,7 +23,6 @@ const PYTHON_ACTIONS = new Set([
   "reject_listing",
   "delete_gym",
   "restore_gym",
-  "purge_gym",
   "suspend",
   "reactivate",
   "feature_approve",
@@ -306,15 +305,6 @@ export async function PATCH(
         { status: res.status },
       );
     }
-    if (body.action === "purge_gym" || payload.permanently_deleted) {
-      return NextResponse.json({
-        ok: true,
-        ...(payload as object),
-        permanently_deleted: true,
-        gym: null,
-        data: null,
-      });
-    }
     // Refresh full gym row for the UI
     const refreshed = await auth.context.client
       .from("gyms")
@@ -499,4 +489,58 @@ export async function PATCH(
   }
 
   return NextResponse.json({ ok: true, gym: data, data });
+}
+
+/** Permanent delete for an archived gym. Uses HTTP DELETE (not PATCH). */
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireAdminPermission("gyms:write");
+  if (!auth.ok) return auth.error;
+  const { id } = await params;
+  const body = (await request.json().catch(() => ({}))) as {
+    reason?: string | null;
+    idempotency_key?: string | null;
+  };
+
+  const token = await requestAccessToken();
+  if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const res = await fetch(`${getSpojexApiBaseUrl()}/api/v1/admin/gyms/${id}/actions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      action: "purge_gym",
+      reason: body.reason ?? null,
+      idempotency_key: body.idempotency_key ?? null,
+    }),
+    cache: "no-store",
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    message?: string;
+    detail?: string | { message?: string; error?: string };
+    permanently_deleted?: boolean;
+  };
+  if (!res.ok) {
+    const detail =
+      typeof payload.detail === "string"
+        ? payload.detail
+        : payload.detail?.message || payload.detail?.error;
+    return NextResponse.json(
+      { error: payload.message || detail || payload.error || "Permanent delete failed" },
+      { status: res.status },
+    );
+  }
+  return NextResponse.json({
+    ok: true,
+    ...(payload as object),
+    permanently_deleted: true,
+    gym: null,
+    data: null,
+  });
 }

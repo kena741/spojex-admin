@@ -158,7 +158,7 @@ export function gymActionPatch(
     case "restore_gym":
       return { action: "restore_gym" };
     case "purge_gym":
-      return { action: "purge_gym" };
+      return null; // use DELETE /api/admin/gyms/[id]
     case "suspend":
       return { action: "suspend" };
     case "reactivate":

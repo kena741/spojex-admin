@@ -858,6 +858,16 @@ function GymWorkspaceView() {
     setActionBusy(true);
     setActionError(null);
     try {
+      if (pendingAction.id === "purge_gym") {
+        await deleteAdmin(`/api/admin/gyms/${id}`, {
+          idempotency_key: `${id}:purge_gym:${Date.now()}`,
+        });
+        notify.success("Gym permanently deleted.");
+        setPendingAction(null);
+        setActionReason("");
+        router.push("/admin/gyms?status=archived");
+        return;
+      }
       await patchAdmin(`/api/admin/gyms/${id}`, {
         action: pendingAction.id,
         ...(reason ? { reason } : {}),
@@ -866,10 +876,6 @@ function GymWorkspaceView() {
       notify.success(`${pendingAction.label} applied.`);
       setPendingAction(null);
       setActionReason("");
-      if (pendingAction.id === "purge_gym") {
-        router.push("/admin/gyms");
-        return;
-      }
       await reload();
     } catch (err) {
       setActionError(errorMessage(err, "Action failed"));
