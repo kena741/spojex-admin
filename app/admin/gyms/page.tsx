@@ -620,8 +620,16 @@ export default function GymsAdminPage() {
   const runGymAction = async (id: string, actionId: GymActionId, needsReason?: boolean) => {
     if (!canWrite || actionId === "edit") return;
     let reason: string | undefined;
+    if (actionId === "purge_gym") {
+      const confirmed = window.confirm(
+        "Permanently delete this gym? This cannot be undone.",
+      );
+      if (!confirmed) return;
+    }
     if (needsReason) {
-      const prompted = window.prompt("Reason (required):");
+      const prompted = window.prompt(
+        actionId === "purge_gym" ? "Reason for permanent delete:" : "Reason (required):",
+      );
       if (!prompted?.trim()) return;
       reason = prompted.trim();
     }
@@ -630,11 +638,24 @@ export default function GymsAdminPage() {
     setBusyId(id);
     setError(null);
     try {
-      await patchAdmin(`/api/admin/gyms/${id}`, {
+      const result = (await patchAdmin(`/api/admin/gyms/${id}`, {
         ...patch,
         ...(reason ? { reason } : {}),
         idempotency_key: `${id}:${actionId}:${Date.now()}`,
-      });
+      })) as { permanently_deleted?: boolean } | null;
+      if (actionId === "purge_gym" || result?.permanently_deleted) {
+        setListData((prev) =>
+          prev
+            ? {
+                ...prev,
+                rows: prev.rows.filter((row) => row.id !== id),
+                total: Math.max(0, prev.total - 1),
+              }
+            : prev,
+        );
+        invalidateAdminCache("gyms");
+        return;
+      }
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Action failed");

@@ -286,17 +286,33 @@ export async function PATCH(
       }),
       cache: "no-store",
     });
-    const payload = await res.json().catch(() => ({}));
+    const payload = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      message?: string;
+      detail?: string | { message?: string; error?: string };
+      permanently_deleted?: boolean;
+      ok?: boolean;
+    };
     if (!res.ok) {
+      const detail =
+        typeof payload.detail === "string"
+          ? payload.detail
+          : payload.detail?.message || payload.detail?.error;
       return NextResponse.json(
         {
-          error:
-            (payload as { error?: string; message?: string }).message ||
-            (payload as { error?: string }).error ||
-            "Action failed",
+          error: payload.message || detail || payload.error || "Action failed",
         },
         { status: res.status },
       );
+    }
+    if (body.action === "purge_gym" || payload.permanently_deleted) {
+      return NextResponse.json({
+        ok: true,
+        ...(payload as object),
+        permanently_deleted: true,
+        gym: null,
+        data: null,
+      });
     }
     // Refresh full gym row for the UI
     const refreshed = await auth.context.client
