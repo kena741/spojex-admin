@@ -117,8 +117,7 @@ export function gymAllowedActions(row: GymRow): GymAction[] {
       id: "purge_gym",
       label: "Permanently delete",
       tone: "danger",
-      needsReason: true,
-      description: "Hard-deletes the gym row. Soft-delete first.",
+      description: "Hard-deletes the gym row and associations. Soft-delete first.",
     });
   }
 

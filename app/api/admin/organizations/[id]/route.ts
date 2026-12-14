@@ -73,10 +73,13 @@ async function dependencySummary(
   ];
   for (const check of checks) {
     try {
-      const { count, error } = await client
+      let query = client
         .from(check.table)
         .select("*", { count: "exact", head: true })
         .eq(check.column, id);
+      // Soft-deleted gym tombs must not block org purge forever.
+      if (check.key === "gyms") query = query.neq("status", "deleted");
+      const { count, error } = await query;
       deps[check.key] = error ? null : count ?? 0;
     } catch {
       deps[check.key] = null;

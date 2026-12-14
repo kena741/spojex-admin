@@ -622,14 +622,12 @@ export default function GymsAdminPage() {
     let reason: string | undefined;
     if (actionId === "purge_gym") {
       const confirmed = window.confirm(
-        "Permanently delete this gym? This cannot be undone.",
+        "Permanently delete this gym and its associations? This cannot be undone.",
       );
       if (!confirmed) return;
     }
     if (needsReason) {
-      const prompted = window.prompt(
-        actionId === "purge_gym" ? "Reason for permanent delete:" : "Reason (required):",
-      );
+      const prompted = window.prompt("Reason (required):");
       if (!prompted?.trim()) return;
       reason = prompted.trim();
     }
