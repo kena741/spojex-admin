@@ -43,6 +43,8 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { key: "streams:write", label: "Manage FM / live streams", group: "Native apps" },
   { key: "news:read", label: "View sport news", group: "Content" },
   { key: "news:write", label: "Manage sport news", group: "Content" },
+  { key: "football:read", label: "View football leagues, teams & matches", group: "Content" },
+  { key: "football:write", label: "Manage football leagues, teams, fixtures & scores", group: "Content" },
   { key: "sounds:read", label: "View sound library", group: "Content" },
   { key: "sounds:write", label: "Manage sound library", group: "Content" },
   { key: "banners:read", label: "View banners", group: "Content" },
@@ -264,10 +266,12 @@ export const DEFAULT_ADMIN_ROLES = [
   {
     slug: "content_admin",
     name: "Content Admin",
-    description: "News, sound library, banners, and analytics",
+    description: "News, football, sound library, banners, and analytics",
     permissions: [
       "news:read",
       "news:write",
+      "football:read",
+      "football:write",
       "sounds:read",
       "sounds:write",
       "banners:read",
@@ -534,6 +538,7 @@ export function canAccessAdminRoute(pathname: string, can: (permission: string) 
     );
   }
   if (pathname.startsWith("/admin/news")) return can("news:read");
+  if (pathname.startsWith("/admin/football")) return can("football:read") || can("football:write");
   if (pathname.startsWith("/admin/feed-insights") || pathname.startsWith("/admin/feed-interests")) {
     return can("news:read") || can("users:read");
   }
@@ -636,6 +641,7 @@ export function writePermissionForPatch(path: string) {
   if (path.includes("/live-events/")) return "events:write";
   if (path.includes("/donations/")) return "donations:write";
   if (path.includes("/news/")) return "news:write";
+  if (path.includes("/football")) return "football:write";
   if (path.includes("/news-sounds")) return "sounds:write";
   if (path.includes("/banners")) return "banners:write";
   if (path.includes("/streams/")) return "streams:write";

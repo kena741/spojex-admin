@@ -1,0 +1,136 @@
+/** Football admin: leagues, teams, fixtures and scores. Tables are computed by the backend. */
+
+export const FB_API = "/api/admin/football";
+
+export type FbLeague = {
+  id: string;
+  name: string;
+  name_am: string;
+  short_name: string;
+  country: string;
+  season: string;
+  logo_url: string;
+  points_win: number;
+  points_draw: number;
+  sort_order: number;
+  is_active: boolean;
+  team_count?: number;
+  match_count?: number;
+  finished_count?: number;
+};
+
+export type FbTeam = {
+  id: string;
+  name: string;
+  name_am: string;
+  short_name: string;
+  logo_url: string;
+  city: string;
+  organization_id: string | null;
+  organization_name?: string | null;
+  is_active: boolean;
+};
+
+export type FbMatchStatus = "scheduled" | "live" | "finished" | "postponed" | "cancelled";
+
+export type FbMatch = {
+  id: string;
+  league_id: string;
+  home_team_id: string;
+  away_team_id: string;
+  home_name: string;
+  away_name: string;
+  home_short_name: string;
+  away_short_name: string;
+  home_logo_url: string;
+  away_logo_url: string;
+  kickoff_at: string | null;
+  venue: string;
+  round: string;
+  status: FbMatchStatus;
+  home_score: number | null;
+  away_score: number | null;
+};
+
+export type FbStanding = {
+  position: number;
+  team_id: string;
+  name: string;
+  short_name: string;
+  logo_url: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goals_for: number;
+  goals_against: number;
+  goal_difference: number;
+  points: number;
+  form: ("W" | "D" | "L")[];
+};
+
+export const matchStatuses: { id: FbMatchStatus; label: string }[] = [
+  { id: "scheduled", label: "Scheduled" },
+  { id: "live", label: "Live" },
+  { id: "finished", label: "Full time" },
+  { id: "postponed", label: "Postponed" },
+  { id: "cancelled", label: "Cancelled" },
+];
+
+export function matchStatusLabel(status: string) {
+  return matchStatuses.find((s) => s.id === status)?.label ?? status;
+}
+
+export function matchTone(status: string): "success" | "warning" | "danger" | "info" | "neutral" {
+  if (status === "finished") return "success";
+  if (status === "live") return "danger";
+  if (status === "postponed") return "warning";
+  if (status === "cancelled") return "neutral";
+  return "info";
+}
+
+/** Kickoff shown in Addis Ababa time, matching how admins enter it. */
+export function kickoffLabel(iso: string | null) {
+  if (!iso) return "Date TBC";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Date TBC";
+  return d.toLocaleString("en-GB", {
+    timeZone: "Africa/Addis_Ababa",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/** ISO string → value for <input type="datetime-local"> in Addis Ababa time (UTC+3, no DST). */
+export function toLocalInput(iso: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const local = new Date(d.getTime() + 3 * 60 * 60 * 1000);
+  return local.toISOString().slice(0, 16);
+}
+
+/** <input type="datetime-local"> value (Addis Ababa) → ISO with +03:00 offset. */
+export function fromLocalInput(value: string) {
+  return value ? `${value}:00+03:00` : null;
+}
+
+/** Same calendar day in Addis Ababa. */
+export function isTodayInAddis(iso: string | null) {
+  if (!iso) return false;
+  const fmt = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Africa/Addis_Ababa" });
+  return fmt(new Date(iso)) === fmt(new Date());
+}
+
+export function fbPermissionFor(method: string, path: string[] = []): string[] {
+  // News composer tags stories with teams; news editors may not hold football permissions.
+  if (path[0] === "news-teams") {
+    if (method === "GET") return ["news:read", "news:write", "football:read", "football:write"];
+    return ["news:write", "football:write"];
+  }
+  if (method === "GET") return ["football:read", "football:write"];
+  return ["football:write"];
+}

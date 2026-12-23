@@ -32,6 +32,7 @@ import { useAdminPermissions } from "@/lib/use-admin-permissions";
 import { useAdminQuery } from "@/lib/use-admin-query";
 import { useApplyAdminSnapshot } from "@/lib/use-admin-snapshot";
 import { useAdminUiState } from "@/lib/use-admin-ui-state";
+import { NewsTeamsPicker } from "@/components/news-teams-picker";
 import { cn, formatDate } from "@/lib/utils";
 
 type EditorTab = "article" | "media" | "publishing" | "insights" | "activity";
@@ -648,6 +649,7 @@ export default function NewsDetailPage() {
                   Football posts also show in the app&apos;s Home &ldquo;Soccer&rdquo; tab.
                 </span>
               </label>
+              {draft.sport === "football" ? <NewsTeamsPicker newsId={id} disabled={!canWrite} /> : null}
               <NewsOrgPicker
                 value={draft.organization_id}
                 disabled={!canWrite}

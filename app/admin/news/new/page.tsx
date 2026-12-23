@@ -40,6 +40,7 @@ import {
 import { rememberNewsSource } from "@/lib/news-sources";
 import { adminFetch, postAdmin, postAdminResponse } from "@/lib/hooks";
 import { useAdminPermissions } from "@/lib/use-admin-permissions";
+import { NewsTeamsPicker } from "@/components/news-teams-picker";
 import { cn } from "@/lib/utils";
 
 /** Single "Description" field (stored as the article title; no separate caption). */
@@ -312,7 +313,7 @@ export default function NewsComposerPage() {
         throw err instanceof Error ? err : new Error(message);
       }
     },
-    [articleId, body, buildPatch, canWrite, category, meaningful, orgId, source, title],
+    [articleId, buildPatch, canWrite, category, meaningful, orgId, source, sport, title],
   );
 
   // Autosave debounce
@@ -749,6 +750,13 @@ export default function NewsComposerPage() {
                 Football posts also show in the app&apos;s Home &ldquo;Soccer&rdquo; tab.
               </span>
             </label>
+            {sport === "football" ? (
+              <NewsTeamsPicker
+                newsId={articleId}
+                ensureNewsId={() => persistDraft({ force: true })}
+                disabled={!canWrite}
+              />
+            ) : null}
           </div>
 
           <div className="rounded-2xl border border-border bg-card">
