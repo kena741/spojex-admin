@@ -84,6 +84,7 @@ export async function uploadViaSpojexMediaApi(opts: {
     detail?: unknown;
     publicUrl?: string | null;
     url?: string | null;
+    objectId?: string;
     path?: string;
     object_path?: string;
     id?: string;
@@ -102,7 +103,7 @@ export async function uploadViaSpojexMediaApi(opts: {
   const publicUrl = payload.publicUrl ?? payload.url ?? null;
   const path = payload.path || payload.object_path || "";
   return {
-    objectId: payload.id,
+    objectId: payload.objectId ?? payload.id,
     path,
     publicUrl,
     url: publicUrl,

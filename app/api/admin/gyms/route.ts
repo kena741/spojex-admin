@@ -223,21 +223,41 @@ export async function POST(request: Request) {
     currency: string;
   } | null = null;
   if (activate && planId) {
-    const { data: plan, error: planError } = await auth.context.client
-      .from("app_membership_plans")
-      .select("id, slug, name, price_amount, currency")
-      .eq("id", planId)
-      .maybeSingle();
-    if (planError) {
-      return NextResponse.json({ error: planError.message }, { status: 400 });
+    const token = await requestAccessToken();
+    if (!token) {
+      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }
+    const planRes = await fetch(
+      `${getSpojexApiBaseUrl()}/api/v1/admin/app-membership-plans`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      },
+    );
+    const planPayload = (await planRes.json().catch(() => ({}))) as {
+      data?: Array<{
+        id: string;
+        slug: string;
+        name: string;
+        price_amount: number;
+        currency: string;
+      }>;
+      error?: string;
+    };
+    if (!planRes.ok) {
+      return NextResponse.json(
+        { error: planPayload.error || "Failed to load selected plan" },
+        { status: planRes.status },
+      );
+    }
+    const plan = planPayload.data?.find((item) => item.id === planId);
     if (!plan?.id) {
       return NextResponse.json(
         { error: "Selected plan was not found." },
         { status: 400 },
       );
     }
-    planRow = plan as typeof planRow;
+    planRow = plan;
     planSlug = String(plan.slug || "").trim();
     const planPrice = Number(plan.price_amount);
     if (Number.isFinite(planPrice) && planPrice >= 0) {

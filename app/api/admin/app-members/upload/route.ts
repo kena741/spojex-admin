@@ -13,10 +13,11 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.error;
 
   const form = await request.formData();
-  const file = form.get("file");
-  if (!(file instanceof File)) {
+  const raw = form.get("file");
+  if (!(raw instanceof Blob) || typeof raw.arrayBuffer !== "function") {
     return NextResponse.json({ error: "file is required" }, { status: 400 });
   }
+  const file = raw as Blob & { name?: string };
   if (!ALLOWED.has(file.type)) {
     return NextResponse.json({ error: "Use JPG, PNG, WebP, or GIF." }, { status: 400 });
   }
@@ -33,14 +34,19 @@ export async function POST(request: Request) {
     const uploaded = await uploadViaSpojexMediaApi({
       accessToken: token,
       file,
-      filename: `app-member-${Date.now()}.${imageExtension(file.type, file.name)}`,
+      filename: `app-member-${Date.now()}.${imageExtension(file.type, file.name || "")}`,
       module: "expenses",
       folder: "app-members",
     });
-    if (!uploaded.publicUrl) {
+    const url =
+      uploaded.publicUrl ||
+      (uploaded.objectId
+        ? `/api/admin/app-members/upload/${encodeURIComponent(uploaded.objectId)}`
+        : "");
+    if (!url) {
       return NextResponse.json({ error: "Upload failed." }, { status: 400 });
     }
-    return NextResponse.json({ url: uploaded.publicUrl });
+    return NextResponse.json({ url });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Upload failed" },
