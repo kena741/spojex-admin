@@ -22,6 +22,7 @@ const allowed = [
   "link_ios_url",
   "link_label",
   "category",
+  "sport",
   "source",
   "author",
   "status",

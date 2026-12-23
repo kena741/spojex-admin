@@ -19,7 +19,7 @@ import { NewsLinkFields } from "@/components/news-link-fields";
 import { NewsOrgPicker } from "@/components/news-org-picker";
 import { NewsSourceField } from "@/components/news-source-field";
 import { NewsTikTokPreview } from "@/components/news-tiktok-preview";
-import { newsCategories, newsStatusLabel, newsStatuses } from "@/lib/news";
+import { newsCategories, newsSports, newsStatusLabel, newsStatuses } from "@/lib/news";
 import {
   captureVideoCoverFile,
   resolveNewsStoryMedia,
@@ -79,6 +79,7 @@ type Draft = {
   title: string;
   body: string;
   category: string;
+  sport: string;
   organization_id: string;
   author: string;
   source: string;
@@ -122,6 +123,7 @@ function draftFromWorkspace(ws: NewsWorkspace): Draft {
     title: str(a.title),
     body: str(a.body),
     category: str(a.category) || "General",
+    sport: str(a.sport).toLowerCase(),
     organization_id: str(a.organization_id || ws.organization?.id),
     author: str(a.author),
     source: str(a.source),
@@ -236,6 +238,7 @@ export default function NewsDetailPage() {
         title: draft.title.trim(),
         body: draft.body,
         category: draft.category,
+        sport: draft.sport,
         organization_id: draft.organization_id || null,
         author: draft.author,
         source: draft.source.trim(),
@@ -625,6 +628,25 @@ export default function NewsDetailPage() {
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block text-text-secondary">Sport</span>
+                <select
+                  value={draft.sport}
+                  disabled={!canWrite}
+                  onChange={(e) => setDraft({ ...draft, sport: e.target.value })}
+                  className="h-10 w-full rounded-lg border border-border px-3"
+                >
+                  <option value="">Untagged</option>
+                  {newsSports.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-xs text-text-secondary">
+                  Football posts also show in the app&apos;s Home &ldquo;Soccer&rdquo; tab.
+                </span>
               </label>
               <NewsOrgPicker
                 value={draft.organization_id}

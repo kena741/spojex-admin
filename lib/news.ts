@@ -43,6 +43,23 @@ export const newsCategories = [
   "International",
 ] as const;
 
+/** Sport tag. "football" posts appear in the app's Home "Soccer" chip. */
+export const newsSports = [
+  { id: "football", label: "Football (Soccer)" },
+  { id: "fitness", label: "Fitness / Gym" },
+  { id: "basketball", label: "Basketball" },
+  { id: "athletics", label: "Athletics" },
+  { id: "other", label: "Other sport" },
+] as const;
+
+export const DEFAULT_NEWS_SPORT = "football";
+
+export function newsSportLabel(sport?: string | null) {
+  const key = String(sport || "").toLowerCase();
+  if (!key) return "Untagged";
+  return newsSports.find((item) => item.id === key)?.label ?? key;
+}
+
 export function newsStatusLabel(status?: string | null) {
   const normalized = String(status || "").toLowerCase();
   if (normalized === "published" || normalized === "active") return "Published";
@@ -111,6 +128,7 @@ export type NewsDirectoryRow = {
   slug?: string | null;
   summary?: string | null;
   category?: string | null;
+  sport?: string | null;
   source?: string | null;
   author?: string | null;
   status: string;

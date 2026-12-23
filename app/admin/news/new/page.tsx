@@ -23,6 +23,8 @@ import { NewsTikTokPreview } from "@/components/news-tiktok-preview";
 import {
   classifyNewsMedia,
   newsCategories,
+  newsSports,
+  DEFAULT_NEWS_SPORT,
 } from "@/lib/news";
 import {
   loadComposerDraftId,
@@ -70,6 +72,7 @@ export default function NewsComposerPage() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [category, setCategory] = useState("General");
+  const [sport, setSport] = useState<string>(DEFAULT_NEWS_SPORT);
   const [source, setSource] = useState("");
   const [featured, setFeatured] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -136,6 +139,7 @@ export default function NewsComposerPage() {
         title,
         body,
         category,
+        sport,
         source,
         featured,
         imageUrls,
@@ -143,12 +147,13 @@ export default function NewsComposerPage() {
         audioUrl,
         soundId,
       }),
-    [audioUrl, body, category, featured, imageUrls, orgId, soundId, source, title, videoUrl],
+    [audioUrl, body, category, featured, imageUrls, orgId, soundId, source, sport, title, videoUrl],
   );
 
   const applyOrgPrefs = useCallback((id: string) => {
     const prefs = loadOrgComposerPrefs(id);
     if (prefs.category) setCategory(prefs.category);
+    if (prefs.sport) setSport(prefs.sport);
     if (prefs.source) setSource(prefs.source);
   }, []);
 
@@ -178,6 +183,7 @@ export default function NewsComposerPage() {
         setTitle(String(article.title || ""));
         setBody(String(article.body || ""));
         setCategory(String(article.category || "General"));
+        setSport(String(article.sport || DEFAULT_NEWS_SPORT));
         setSource(String(article.source || ""));
         setFeatured(Boolean(article.is_featured));
         const gallery = Array.isArray(article.image_urls)
@@ -230,6 +236,7 @@ export default function NewsComposerPage() {
         body: body.trim(),
         summary: "",
         category,
+        sport,
         source: source.trim(),
         organization_id: orgId,
         image_url: image,
@@ -253,6 +260,7 @@ export default function NewsComposerPage() {
       featured,
       imageUrls,
       links,
+      sport,
       orgId,
       soundId,
       source,
@@ -287,7 +295,7 @@ export default function NewsComposerPage() {
           setArticleId(id);
           rememberComposerDraftId(id);
           setSaveState("saved");
-          saveOrgComposerPrefs(orgId, { category, source: source.trim() });
+          saveOrgComposerPrefs(orgId, { category, sport, source: source.trim() });
           return id;
         }
         await postAdminResponse(`/api/admin/news/${articleId}/actions`, {
@@ -295,7 +303,7 @@ export default function NewsComposerPage() {
           patch: buildPatch("draft"),
         });
         setSaveState("saved");
-        saveOrgComposerPrefs(orgId, { category, source: source.trim() });
+        saveOrgComposerPrefs(orgId, { category, sport, source: source.trim() });
         return articleId;
       } catch (err) {
         setSaveState("failed");
@@ -434,7 +442,7 @@ export default function NewsComposerPage() {
         );
       }
       if (source.trim()) rememberNewsSource(source.trim());
-      saveOrgComposerPrefs(orgId, { category, source: source.trim() });
+      saveOrgComposerPrefs(orgId, { category, sport, source: source.trim() });
       rememberComposerDraftId(null);
       setSuccess({ id, published: true });
     } catch (err) {
@@ -723,6 +731,23 @@ export default function NewsComposerPage() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block text-text-secondary">Sport</span>
+              <select
+                value={sport}
+                onChange={(e) => setSport(e.target.value)}
+                className="h-10 w-full rounded-xl border border-border px-3 text-sm"
+              >
+                {newsSports.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs text-text-secondary">
+                Football posts also show in the app&apos;s Home &ldquo;Soccer&rdquo; tab.
+              </span>
             </label>
           </div>
 

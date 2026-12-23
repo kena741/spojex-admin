@@ -6,6 +6,7 @@ const MAX_RECENT_ORGS = 6;
 
 type OrgPrefs = {
   category?: string;
+  sport?: string;
   source?: string;
 };
 

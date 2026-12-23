@@ -21,6 +21,8 @@ import {
 import { StatusBadge, requestTone } from "@/components/status-badge";
 import {
   newsCategories,
+  newsSportLabel,
+  newsSports,
   newsMediaTypes,
   newsStatusLabel,
   newsStatuses,
@@ -44,6 +46,7 @@ export default function NewsPage() {
   const status = normalizeNewsStatusFilter(searchParams.get("status"));
   const query = searchParams.get("q") || "";
   const category = searchParams.get("category") || "all";
+  const sport = searchParams.get("sport") || "all";
   const organizationId = searchParams.get("organization_id") || "";
   const launchOrg = searchParams.get("org") || searchParams.get("organization") || "";
   const mediaType = searchParams.get("media_type") || "all";
@@ -93,6 +96,7 @@ export default function NewsPage() {
       query.trim(),
       status,
       category,
+      sport,
       organizationId,
       mediaType,
       featuredFilter,
@@ -106,6 +110,7 @@ export default function NewsPage() {
       if (query.trim()) params.set("q", query.trim());
       if (status !== "all") params.set("status", status);
       if (category !== "all") params.set("category", category);
+      if (sport !== "all") params.set("sport", sport);
       if (organizationId) params.set("organization_id", organizationId);
       if (mediaType !== "all") params.set("media_type", mediaType);
       if (featuredFilter !== "all") params.set("featured", featuredFilter);
@@ -142,6 +147,13 @@ export default function NewsPage() {
     }
     if (category !== "all") {
       chips.push({ key: "category", label: `Category: ${category}`, clear: { category: null } });
+    }
+    if (sport !== "all") {
+      chips.push({
+        key: "sport",
+        label: `Sport: ${sport === "untagged" ? "Untagged" : newsSportLabel(sport)}`,
+        clear: { sport: null },
+      });
     }
     if (organizationId) {
       const name =
@@ -187,6 +199,7 @@ export default function NewsPage() {
     publishedFrom,
     publishedTo,
     query,
+    sport,
     status,
   ]);
 
@@ -195,6 +208,7 @@ export default function NewsPage() {
       q: null,
       status: null,
       category: null,
+      sport: null,
       organization_id: null,
       media_type: null,
       featured: null,
@@ -390,6 +404,18 @@ export default function NewsPage() {
             )}
           </AdminSelect>
           <AdminSelect
+            value={sport}
+            onChange={(value) => writeParams({ sport: value === "all" ? null : value })}
+          >
+            <option value="all">All sports</option>
+            <option value="untagged">Untagged</option>
+            {newsSports.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </AdminSelect>
+          <AdminSelect
             value={mediaType}
             onChange={(value) => writeParams({ media_type: value === "all" ? null : value })}
           >
@@ -487,6 +513,7 @@ export default function NewsPage() {
                   <th className="px-4 py-3 font-semibold">Article</th>
                   <th className="px-4 py-3 font-semibold">Media</th>
                   <th className="px-4 py-3 font-semibold">Category</th>
+                  <th className="px-4 py-3 font-semibold">Sport</th>
                   <th className="px-4 py-3 font-semibold">Status</th>
                   <th className="px-4 py-3 font-semibold">Placement</th>
                   <th className="px-4 py-3 font-semibold">Engagement</th>
@@ -497,10 +524,10 @@ export default function NewsPage() {
               </thead>
               <tbody>
                 {loading ? (
-                  <AdminTableLoading colSpan={9} label="Loading articles…" />
+                  <AdminTableLoading colSpan={10} label="Loading articles…" />
                 ) : rows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="p-0">
+                    <td colSpan={10} className="p-0">
                       <AdminEmpty
                         title={activeChips.length ? "No matching articles" : "No articles yet"}
                         description={
@@ -566,6 +593,7 @@ export default function NewsPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-text-secondary">{row.category || "-"}</td>
+                      <td className="px-4 py-3 text-text-secondary">{newsSportLabel(row.sport)}</td>
                       <td className="px-4 py-3">
                         <StatusBadge tone={requestTone(row.status)}>
                           {row.status_label || newsStatusLabel(row.status)}

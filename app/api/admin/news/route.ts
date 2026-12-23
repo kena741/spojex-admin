@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     "q",
     "status",
     "category",
+    "sport",
     "organization_id",
     "media_type",
     "featured",
@@ -74,6 +75,7 @@ type NewsInsert = {
   link_ios_url?: string;
   link_label?: string;
   category: string;
+  sport: string;
   source: string;
   author: string;
   status: string;
@@ -160,6 +162,7 @@ export async function POST(request: Request) {
     link_ios_url?: string;
     link_label?: string;
     category?: string;
+    sport?: string;
     source?: string;
     status?: string;
     is_featured?: boolean;
@@ -252,6 +255,7 @@ export async function POST(request: Request) {
     link_ios_url: linkIosUrl,
     link_label: linkLabel,
     category: payload.category ?? "General",
+    sport: typeof payload.sport === "string" ? payload.sport.trim().toLowerCase() : "",
     source: typeof payload.source === "string" ? payload.source.trim() : "",
     status,
     is_featured: featured,
@@ -319,6 +323,7 @@ export async function POST(request: Request) {
     link_ios_url: linkIosUrl,
     link_label: linkLabel,
     category: payload.category ?? "General",
+    sport: typeof payload.sport === "string" ? payload.sport.trim().toLowerCase() : "",
     source: typeof payload.source === "string" ? payload.source.trim() : "",
     author,
     status,
