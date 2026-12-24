@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { Bookmark, Heart, MessageCircle, Star } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import AdminPageHeader from "@/components/admin-header";
 import NewsMissingPreviews from "@/components/news-missing-previews";
@@ -34,7 +35,7 @@ import { adminCacheKey } from "@/lib/admin-session-cache";
 import { adminFetch, deleteAdmin, postAdminResponse } from "@/lib/hooks";
 import { useAdminPermissions } from "@/lib/use-admin-permissions";
 import { useAdminQuery } from "@/lib/use-admin-query";
-import { formatDate } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 
 export default function NewsPage() {
   const router = useRouter();
@@ -323,36 +324,29 @@ export default function NewsPage() {
         }
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <AdminStatCard title="All (catalog)" value={`${totals.all ?? "-"}`} />
-        <button
-          type="button"
-          className="text-left"
-          onClick={() => writeParams({ status: "active" })}
-        >
-          <AdminStatCard title="Published" value={`${totals.published ?? "-"}`} />
-        </button>
-        <button
-          type="button"
-          className="text-left"
-          onClick={() => writeParams({ status: "draft" })}
-        >
-          <AdminStatCard title="Draft" value={`${totals.draft ?? "-"}`} />
-        </button>
-        <button
-          type="button"
-          className="text-left"
-          onClick={() => writeParams({ status: "archived" })}
-        >
-          <AdminStatCard title="Archived" value={`${totals.archived ?? "-"}`} />
-        </button>
-        <button
-          type="button"
-          className="text-left"
-          onClick={() => writeParams({ featured: "featured", status: null })}
-        >
-          <AdminStatCard title="Featured" value={`${totals.featured ?? "-"}`} />
-        </button>
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {(
+          [
+            { key: "all", title: "All", value: totals.all, active: status === "all" && featuredFilter === "all", patch: { status: null, featured: null } },
+            { key: "published", title: "Published", value: totals.published, active: status === "active", patch: { status: "active", featured: null } },
+            { key: "draft", title: "Draft", value: totals.draft, active: status === "draft", patch: { status: "draft", featured: null } },
+            { key: "archived", title: "Archived", value: totals.archived, active: status === "archived", patch: { status: "archived", featured: null } },
+            { key: "featured", title: "Featured", value: totals.featured, active: featuredFilter === "featured", patch: { featured: "featured", status: null } },
+          ] as const
+        ).map((card) => (
+          <button
+            key={card.key}
+            type="button"
+            aria-pressed={card.active}
+            onClick={() => writeParams(card.patch)}
+            className={cn(
+              "rounded-xl text-left transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              card.active && "ring-2 ring-primary",
+            )}
+          >
+            <AdminStatCard title={card.title} value={`${card.value ?? "-"}`} />
+          </button>
+        ))}
       </div>
 
       {error ? (
@@ -511,23 +505,21 @@ export default function NewsPage() {
               <thead className="border-b border-border bg-muted/50 text-xs uppercase text-text-secondary">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Article</th>
-                  <th className="px-4 py-3 font-semibold">Media</th>
-                  <th className="px-4 py-3 font-semibold">Category</th>
-                  <th className="px-4 py-3 font-semibold">Sport</th>
+                  <th className="hidden px-4 py-3 font-semibold md:table-cell">Category</th>
                   <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold">Placement</th>
-                  <th className="px-4 py-3 font-semibold">Engagement</th>
-                  <th className="px-4 py-3 font-semibold">Date</th>
-                  <th className="px-4 py-3 font-semibold">Updated</th>
-                  <th className="px-4 py-3 font-semibold">Actions</th>
+                  <th className="hidden px-4 py-3 font-semibold lg:table-cell">Engagement</th>
+                  <th className="hidden px-4 py-3 font-semibold sm:table-cell">Date</th>
+                  <th className="w-12 px-4 py-3 font-semibold">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
-                  <AdminTableLoading colSpan={10} label="Loading articles…" />
+                  <AdminTableLoading colSpan={6} label="Loading articles…" />
                 ) : rows.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="p-0">
+                    <td colSpan={6} className="p-0">
                       <AdminEmpty
                         title={activeChips.length ? "No matching articles" : "No articles yet"}
                         description={
@@ -558,62 +550,85 @@ export default function NewsPage() {
                       }}
                     >
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
+                        <div className="flex min-w-[16rem] max-w-xl items-center gap-3">
                           {thumb ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
                               src={thumb}
                               alt=""
-                              className="h-12 w-16 rounded-md object-cover bg-muted"
+                              className="h-14 w-11 shrink-0 rounded-md bg-muted object-cover"
                             />
                           ) : (
-                            <div className="grid h-12 w-16 place-items-center rounded-md bg-muted text-[10px] text-text-hint">
+                            <div className="grid h-14 w-11 shrink-0 place-items-center rounded-md bg-muted px-1 text-center text-[10px] leading-tight text-text-hint">
                               {row.media_label || row.media_type}
                             </div>
                           )}
                           <div className="min-w-0">
-                            <p className="font-medium text-text-primary">{row.title}</p>
-                            <p className="mt-0.5 truncate text-xs text-text-secondary">
-                              {row.organization_name || "No organization"}
-                              {row.source?.trim() ? ` · ${row.source.trim()}` : ""}
+                            <p className="line-clamp-2 font-medium text-text-primary" title={row.title}>
+                              {row.title}
+                            </p>
+                            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-text-secondary">
+                              <span className="truncate">
+                                {row.organization_name || "No organization"}
+                                {row.source?.trim() ? ` · ${row.source.trim()}` : ""}
+                              </span>
+                              <span className="text-text-hint">·</span>
+                              <span>{row.media_label || row.media_type}</span>
+                              {row.has_soundtrack ? (
+                                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium">
+                                  Soundtrack
+                                </span>
+                              ) : null}
                             </p>
                           </div>
                         </div>
                       </td>
+                      <td className="hidden px-4 py-3 md:table-cell">
+                        <div className="text-text-primary">{row.category || "-"}</div>
+                        {row.sport ? (
+                          <div className="text-xs text-text-secondary">{newsSportLabel(row.sport)}</div>
+                        ) : null}
+                      </td>
                       <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs text-text-secondary">
-                            {row.media_label || row.media_type}
-                          </span>
-                          {row.has_soundtrack ? (
-                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-text-secondary">
-                              Soundtrack
+                        <div className="flex flex-col items-start gap-1">
+                          <StatusBadge tone={requestTone(row.status)}>
+                            {row.status_label || newsStatusLabel(row.status)}
+                          </StatusBadge>
+                          {row.is_featured ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
+                              <Star className="h-3 w-3 fill-current" aria-hidden />
+                              Featured
                             </span>
                           ) : null}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-text-secondary">{row.category || "-"}</td>
-                      <td className="px-4 py-3 text-text-secondary">{newsSportLabel(row.sport)}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge tone={requestTone(row.status)}>
-                          {row.status_label || newsStatusLabel(row.status)}
-                        </StatusBadge>
+                      <td className="hidden px-4 py-3 lg:table-cell">
+                        <div
+                          className="flex items-center gap-3 text-xs tabular-nums text-text-secondary"
+                          title="Lifetime likes, comments and saves"
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            <Heart className="h-3.5 w-3.5" aria-label="Likes" />
+                            {row.engagement?.likes ?? 0}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <MessageCircle className="h-3.5 w-3.5" aria-label="Comments" />
+                            {row.engagement?.comments ?? 0}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Bookmark className="h-3.5 w-3.5" aria-label="Saves" />
+                            {row.engagement?.saves ?? 0}
+                          </span>
+                        </div>
                       </td>
-                      <td className="px-4 py-3 text-xs text-text-secondary">
-                        {row.featured_label || (row.is_featured ? "Featured" : "Standard")}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-text-secondary">
-                        <span title="Lifetime engagement">
-                          Likes {row.engagement?.likes ?? 0} · Comments{" "}
-                          {row.engagement?.comments ?? 0} · Saves {row.engagement?.saves ?? 0}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-text-secondary">
-                        <div className="font-medium text-text-primary">{dateLabel}</div>
-                        <div>{dateAt ? formatDate(dateAt) : "-"}</div>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-text-secondary">
-                        {row.updated_at ? formatDate(row.updated_at) : "-"}
+                      <td className="hidden whitespace-nowrap px-4 py-3 text-xs text-text-secondary sm:table-cell">
+                        <div className="font-medium text-text-primary">
+                          {dateAt ? formatDate(dateAt) : "-"}
+                        </div>
+                        <div>{dateLabel}</div>
+                        {row.updated_at ? (
+                          <div className="text-text-hint">Edited {formatDate(row.updated_at)}</div>
+                        ) : null}
                       </td>
                       <td
                         className="px-4 py-3"

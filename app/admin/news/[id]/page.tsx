@@ -463,54 +463,40 @@ export default function NewsDetailPage() {
 
   return (
     <>
-      <div className="sticky top-0 z-20 -mx-1 mb-4 border-b border-border bg-background/95 px-1 py-3 backdrop-blur">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/admin/news"
-            className="rounded-md border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted"
-          >
-            Back to Sport News
-          </Link>
-          <span
-            className={cn(
-              "text-xs font-medium",
-              dirty ? "text-amber-700" : "text-text-hint",
-            )}
-          >
-            {dirty ? "Unsaved changes" : "All changes saved"}
-          </span>
-          <div className="ml-auto flex flex-wrap gap-2">
+      <AdminPageHeader
+        title={draft.title || "Untitled article"}
+        description={`${draft.category} · ${orgName || "No organization"}`}
+        backHref="/admin/news"
+        breadcrumbs={[
+          { label: "Content", href: "/admin/content" },
+          { label: "Sport News", href: "/admin/news" },
+          { label: "Edit article" },
+        ]}
+        actions={
+          <>
+            <span
+              className={cn(
+                "mr-auto inline-flex items-center gap-1.5 text-xs font-medium lg:mr-1",
+                dirty ? "text-amber-700" : "text-text-hint",
+              )}
+            >
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  dirty ? "bg-amber-500" : "bg-emerald-500",
+                )}
+              />
+              {dirty ? "Unsaved changes" : "All changes saved"}
+            </span>
             <button
               type="button"
-              className="rounded-md border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted lg:hidden"
+              className="rounded-md border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50 lg:hidden"
               onClick={() => setPreviewOpen(true)}
             >
               Preview
             </button>
             {canWrite ? (
               <>
-                <button
-                  type="button"
-                  disabled={saving || Boolean(uploading) || !dirty}
-                  onClick={() => void saveChanges()}
-                  className="rounded-md border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                >
-                  {saving
-                    ? "Saving…"
-                    : draft.status === "draft"
-                      ? "Save draft"
-                      : "Save changes"}
-                </button>
-                {!isPublished ? (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void runAction("publish")}
-                    className="rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    Publish
-                  </button>
-                ) : null}
                 {!isArchived ? (
                   <button
                     type="button"
@@ -530,20 +516,32 @@ export default function NewsDetailPage() {
                     Restore draft
                   </button>
                 )}
+                <button
+                  type="button"
+                  disabled={saving || Boolean(uploading) || !dirty}
+                  onClick={() => void saveChanges()}
+                  className="rounded-md border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                >
+                  {saving
+                    ? "Saving…"
+                    : draft.status === "draft"
+                      ? "Save draft"
+                      : "Save changes"}
+                </button>
+                {!isPublished ? (
+                  <button
+                    type="button"
+                    disabled={saving || Boolean(uploading)}
+                    onClick={() => void runAction("publish")}
+                    className="rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    Publish
+                  </button>
+                ) : null}
               </>
             ) : null}
-          </div>
-        </div>
-      </div>
-
-      <AdminPageHeader
-        title={draft.title || "Untitled article"}
-        description={`${draft.category} · ${orgName || "No organization"}`}
-        breadcrumbs={[
-          { label: "Content", href: "/admin/content" },
-          { label: "Sport News", href: "/admin/news" },
-          { label: draft.title || "Article" },
-        ]}
+          </>
+        }
       />
 
       {error ? <AdminErrorAlert message={error} /> : null}
@@ -569,13 +567,6 @@ export default function NewsDetailPage() {
             {item.label}
           </button>
         ))}
-        <button
-          type="button"
-          className="ml-auto whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm font-medium text-text-secondary hover:text-text-primary lg:hidden"
-          onClick={() => setPreviewOpen(true)}
-        >
-          Preview
-        </button>
       </nav>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
@@ -615,6 +606,7 @@ export default function NewsDetailPage() {
                 onChange={(links) => setDraft({ ...draft, ...links })
                 }
               />
+              <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm">
                 <span className="mb-1 block text-text-secondary">Category</span>
                 <select
@@ -649,12 +641,14 @@ export default function NewsDetailPage() {
                   Football posts also show in the app&apos;s Home &ldquo;Soccer&rdquo; tab.
                 </span>
               </label>
+              </div>
               {draft.sport === "football" ? <NewsTeamsPicker newsId={id} disabled={!canWrite} /> : null}
               <NewsOrgPicker
                 value={draft.organization_id}
                 disabled={!canWrite}
                 onChange={(orgId) => setDraft({ ...draft, organization_id: orgId })}
               />
+              <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm">
                 <span className="mb-1 block text-text-secondary">Editorial author</span>
                 <input
@@ -674,6 +668,7 @@ export default function NewsDetailPage() {
                 inputClassName="h-10 w-full rounded-lg border border-border px-3 text-sm"
                 hint="Optional credit under the title on the app."
               />
+              </div>
               <dl className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs text-text-secondary sm:grid-cols-2">
                 <div>
                   <dt className="font-medium text-text-primary">Publishing organization</dt>
@@ -801,12 +796,6 @@ export default function NewsDetailPage() {
                   return true;
                 }}
               />
-              <NewsLinkFields
-                links={draft}
-                disabled={!canWrite}
-                onChange={(links) => setDraft({ ...draft, ...links })
-                }
-              />
             </div>
           ) : null}
 
@@ -879,13 +868,21 @@ export default function NewsDetailPage() {
                 </div>
               </dl>
               {canWrite ? (
-                <button
-                  type="button"
-                  onClick={() => void removeHard()}
-                  className="mt-4 justify-self-start rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
-                >
-                  Delete permanently
-                </button>
+                <div className="mt-4 flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50/50 p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-red-800">Delete this article</p>
+                    <p className="text-xs text-red-700/80">
+                      Removes it for everyone, with its likes and comments. This cannot be undone.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void removeHard()}
+                    className="shrink-0 rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
+                  >
+                    Delete permanently
+                  </button>
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -947,7 +944,9 @@ export default function NewsDetailPage() {
           ) : null}
         </section>
 
-        <aside className="hidden lg:block">{PreviewPanel}</aside>
+        <aside className="hidden lg:block">
+          <div className="sticky top-20">{PreviewPanel}</div>
+        </aside>
       </div>
 
       {previewOpen ? (
