@@ -70,6 +70,12 @@ export function GymPlatformSubscriptionCard({
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const addDays = (date: string, days: number) => {
+    const d = new Date(`${date}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+
   const cacheKey = adminCacheKey(["gyms", gymId, "platform-plan"]);
   const { data, loading, error, refresh } = useAdminQuery<Payload>({
     key: cacheKey,
@@ -90,23 +96,32 @@ export function GymPlatformSubscriptionCard({
     [plans, planId, current?.id],
   );
 
-  const assign = async () => {
+  const assign = async (freeTrial = false) => {
     const id = (planId || current?.id || "").trim();
     if (!id) {
       setActionError("Select a Spojex platform plan");
       return;
     }
+    const trialStarts = new Date().toISOString().slice(0, 10);
+    const trialEnds = addDays(trialStarts, 15);
     setSaving(true);
     setActionError(null);
     setNotice(null);
     try {
       await postAdminResponse(`/api/admin/gyms/${gymId}/platform-plan`, {
         plan_id: id,
-        starts_on: startsOn || undefined,
-        ends_on: endsOn || undefined,
-        note: note || undefined,
+        starts_on: freeTrial ? trialStarts : (startsOn || undefined),
+        ends_on: freeTrial ? trialEnds : (endsOn || undefined),
+        free_trial: freeTrial,
+        note: freeTrial
+          ? "15-day free trial"
+          : (note || undefined),
       });
-      setNotice(`Assigned ${selected?.name || "plan"}. Face check-in unlocks on Professional+.`);
+      setNotice(
+        freeTrial
+          ? `Started 15-day free trial for ${selected?.name || "plan"} (until ${formatDate(trialEnds)}).`
+          : `Assigned ${selected?.name || "plan"}. Face check-in unlocks on Professional+.`,
+      );
       invalidateAdminCache(cacheKey);
       invalidateAdminCache(adminCacheKey(["gyms", gymId]));
       await refresh();
@@ -239,9 +254,17 @@ export function GymPlatformSubscriptionCard({
                   type="button"
                   className="inline-flex h-9 items-center rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
                   disabled={saving}
-                  onClick={() => void assign()}
+                  onClick={() => void assign(false)}
                 >
                   {saving ? "Saving…" : "Assign Spojex plan"}
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex h-9 items-center rounded-lg border border-emerald-600 bg-emerald-50 px-3.5 text-sm font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                  disabled={saving}
+                  onClick={() => void assign(true)}
+                >
+                  Give 15-day free trial
                 </button>
                 <button
                   type="button"
@@ -292,6 +315,9 @@ export function GymPlatformSubscriptionCard({
                       {" → "}
                       {row.ends_on ? formatDate(row.ends_on) : "—"}
                     </span>
+                    {row.note ? (
+                      <span className="w-full text-xs text-text-hint">{row.note}</span>
+                    ) : null}
                   </li>
                 ))}
               </ul>

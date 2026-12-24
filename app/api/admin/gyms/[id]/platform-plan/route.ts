@@ -162,6 +162,7 @@ export async function POST(
     ends_on?: string;
     note?: string;
     screenshot_url?: string;
+    free_trial?: boolean;
     clear?: boolean;
   };
 
@@ -217,9 +218,15 @@ export async function POST(
   const plan = resolved.plan;
   const planId = String(plan.id);
 
-  const starts = body.starts_on?.trim() || new Date().toISOString().slice(0, 10);
-  let ends = body.ends_on?.trim() || "";
-  if (!ends) {
+  const starts = body.free_trial
+    ? new Date().toISOString().slice(0, 10)
+    : (body.starts_on?.trim() || new Date().toISOString().slice(0, 10));
+  let ends = body.free_trial ? "" : (body.ends_on?.trim() || "");
+  if (body.free_trial) {
+    const trialEnd = new Date(`${starts}T00:00:00Z`);
+    trialEnd.setUTCDate(trialEnd.getUTCDate() + 15);
+    ends = trialEnd.toISOString().slice(0, 10);
+  } else if (!ends) {
     const d = new Date(`${starts}T00:00:00Z`);
     d.setUTCMonth(d.getUTCMonth() + 1);
     ends = d.toISOString().slice(0, 10);
@@ -234,7 +241,9 @@ export async function POST(
     status: "active",
     user_id: gymRes.data.owner_user_id || null,
     gym_id: gymId,
-    note: (body.note || "").trim() || `Admin assigned ${plan.name} on gym detail`,
+    note: body.free_trial
+      ? "15-day free trial"
+      : ((body.note || "").trim() || `Admin assigned ${plan.name} on gym detail`),
     screenshot_url: (body.screenshot_url || "").trim(),
   };
 
@@ -251,7 +260,7 @@ export async function POST(
         verification_status: "verified",
         app_plan_id: planId,
         app_plan_slug: plan.slug || "",
-        monthly_payment: Number(plan.price_amount) || 0,
+        monthly_payment: body.free_trial ? 0 : (Number(plan.price_amount) || 0),
       })
       .eq("id", gymId);
     return NextResponse.json({ ok: true, source: "python", data: created.payload });
@@ -288,7 +297,7 @@ export async function POST(
       verification_status: "verified",
       app_plan_id: planId,
       app_plan_slug: plan.slug || "",
-      monthly_payment: Number(plan.price_amount) || 0,
+      monthly_payment: body.free_trial ? 0 : (Number(plan.price_amount) || 0),
     })
     .eq("id", gymId);
 
