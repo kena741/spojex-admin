@@ -12,10 +12,20 @@ import {
   AdminTableShell,
 } from "@/components/admin-layout";
 import { StatusBadge } from "@/components/status-badge";
-import { FbTabs, TeamLogo, buttonClass, fbGet, fbPatch, primaryButtonClass } from "@/components/football/shared";
+import {
+  FbTabs,
+  TeamLogo,
+  buttonClass,
+  fbGet,
+  fbPatch,
+  fbPost,
+  fieldClass,
+  primaryButtonClass,
+} from "@/components/football/shared";
+import { OrderCell, useSaveOrder, useSortableRows } from "@/components/football/sortable";
 import { TeamModal } from "@/components/football/team-modal";
 import { adminCacheKey } from "@/lib/admin-session-cache";
-import type { FbTeam } from "@/lib/football";
+import type { FbLeague, FbTeam } from "@/lib/football";
 import { useAdminPermissions } from "@/lib/use-admin-permissions";
 import { useAdminQuery } from "@/lib/use-admin-query";
 
@@ -23,14 +33,39 @@ export default function FootballTeamsPage() {
   const { can } = useAdminPermissions();
   const canWrite = can("football:write");
   const [q, setQ] = useState("");
-  const { data, loading, refreshing, error, refresh } = useAdminQuery<FbTeam[]>({
-    key: adminCacheKey(["football", "teams", q.trim()]),
-    fetcher: async () =>
-      (await fbGet<{ teams: FbTeam[] }>(`/teams${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`)).teams,
+  const [leagueId, setLeagueId] = useState("");
+  const leagues = useAdminQuery<FbLeague[]>({
+    key: adminCacheKey(["football", "leagues"]),
+    fetcher: async () => (await fbGet<{ leagues: FbLeague[] }>("/leagues")).leagues,
+  });
+  const { data, loading, refreshing, error, refresh, replace } = useAdminQuery<FbTeam[]>({
+    key: adminCacheKey(["football", "teams", leagueId, q.trim()]),
+    fetcher: async () => {
+      const params = new URLSearchParams();
+      if (q.trim()) params.set("q", q.trim());
+      if (leagueId) params.set("league_id", leagueId);
+      return (await fbGet<{ teams: FbTeam[] }>(`/teams?${params}`)).teams;
+    },
   });
   const teams = data ?? [];
   const [editing, setEditing] = useState<FbTeam | "new" | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
+
+  // Search results are only part of the list, so their order means nothing.
+  const canSort = canWrite && !q.trim();
+  const saveOrder = useSaveOrder({
+    items: teams,
+    show: (next) => {
+      setRowError(null);
+      replace(next);
+    },
+    save: (ids) => fbPost("/teams/reorder", { ids }),
+    onFailed: (message) => {
+      setRowError(message);
+      refresh();
+    },
+  });
+  const sort = useSortableRows(teams, saveOrder);
 
   const toggle = async (t: FbTeam) => {
     setRowError(null);
@@ -58,9 +93,31 @@ export default function FootballTeamsPage() {
         }
       />
       <FbTabs />
-      <div className="mb-4 max-w-sm">
-        <AdminSearchInput value={q} onChange={setQ} placeholder="Search teams" />
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="w-full max-w-sm">
+          <AdminSearchInput value={q} onChange={setQ} placeholder="Search teams" />
+        </div>
+        <select
+          aria-label="League"
+          className={`${fieldClass} max-w-60`}
+          value={leagueId}
+          onChange={(e) => setLeagueId(e.target.value)}
+        >
+          <option value="">All leagues</option>
+          {(leagues.data ?? []).map((l) => (
+            <option key={l.id} value={l.id}>
+              {[l.name, l.season].filter(Boolean).join(" ")}
+            </option>
+          ))}
+        </select>
       </div>
+      {canWrite && teams.length > 1 ? (
+        <p className="mb-3 text-sm text-text-secondary">
+          {canSort
+            ? "Drag teams to order them by popularity. The first ones show first in the app."
+            : "Clear the search to change the order."}
+        </p>
+      ) : null}
       {error ? <AdminErrorAlert message={error} /> : null}
       {rowError ? <AdminErrorAlert message={rowError} /> : null}
       <AdminTableShell>
@@ -72,6 +129,7 @@ export default function FootballTeamsPage() {
           <table className="w-full min-w-[640px] text-sm">
             <thead className="border-b border-border bg-muted/40 text-left text-xs uppercase text-text-secondary">
               <tr>
+                <th className="py-3 pl-3 pr-1">{canSort ? "Order" : null}</th>
                 <th className="px-4 py-3">Team</th>
                 <th className="px-4 py-3">City</th>
                 <th className="px-4 py-3">Organization page</th>
@@ -80,8 +138,15 @@ export default function FootballTeamsPage() {
               </tr>
             </thead>
             <tbody>
-              {teams.map((t) => (
-                <tr key={t.id} className="border-b border-border last:border-0">
+              {sort.rows.map((t, i) => (
+                <tr key={t.id} {...sort.rowProps(t.id)}>
+                  <OrderCell
+                    position={i + 1}
+                    name={t.name}
+                    enabled={canSort}
+                    handleProps={sort.handleProps(t.id)}
+                    onTop={() => sort.toTop(t.id)}
+                  />
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <TeamLogo url={t.logo_url} name={t.name} />

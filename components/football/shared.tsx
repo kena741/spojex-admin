@@ -76,7 +76,7 @@ export function TeamLogo({ url, name, size = 28 }: { url?: string | null; name: 
     .join("");
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
+    return <img src={url} alt="" width={size} height={size} className="shrink-0 object-contain" style={{ width: size, height: size }} />;
   }
   return (
     <span

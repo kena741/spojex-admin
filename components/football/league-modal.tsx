@@ -23,7 +23,6 @@ export function LeagueModal({
     logo_url: "",
     points_win: "3",
     points_draw: "1",
-    sort_order: "0",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +40,6 @@ export function LeagueModal({
       logo_url: l?.logo_url ?? "",
       points_win: String(l?.points_win ?? 3),
       points_draw: String(l?.points_draw ?? 1),
-      sort_order: String(l?.sort_order ?? 0),
     });
   }, [league]);
 
@@ -57,7 +55,6 @@ export function LeagueModal({
         name: form.name.trim(),
         points_win: Number.parseInt(form.points_win, 10) || 0,
         points_draw: Number.parseInt(form.points_draw, 10) || 0,
-        sort_order: Number.parseInt(form.sort_order, 10) || 0,
       };
       if (league === "new") await fbPost("/leagues", body);
       else if (league) await fbPatch(`/leagues/${league.id}`, body);
@@ -111,10 +108,6 @@ export function LeagueModal({
         <div>
           <label className={labelClass}>Logo URL</label>
           <input className={fieldClass} value={form.logo_url} maxLength={500} placeholder="https://…" onChange={set("logo_url")} />
-        </div>
-        <div>
-          <label className={labelClass}>Sort order</label>
-          <input className={fieldClass} type="number" value={form.sort_order} onChange={set("sort_order")} />
         </div>
       </div>
     </AdminModal>

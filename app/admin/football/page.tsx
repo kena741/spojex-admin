@@ -13,7 +13,8 @@ import {
 } from "@/components/admin-layout";
 import { StatusBadge } from "@/components/status-badge";
 import { LeagueModal } from "@/components/football/league-modal";
-import { FbTabs, buttonClass, fbGet, fbPatch, primaryButtonClass } from "@/components/football/shared";
+import { FbTabs, buttonClass, fbGet, fbPatch, fbPost, primaryButtonClass } from "@/components/football/shared";
+import { OrderCell, useSaveOrder, useSortableRows } from "@/components/football/sortable";
 import { adminCacheKey } from "@/lib/admin-session-cache";
 import type { FbLeague } from "@/lib/football";
 import { useAdminPermissions } from "@/lib/use-admin-permissions";
@@ -22,13 +23,27 @@ import { useAdminQuery } from "@/lib/use-admin-query";
 export default function FootballLeaguesPage() {
   const { can } = useAdminPermissions();
   const canWrite = can("football:write");
-  const { data, loading, refreshing, error, refresh } = useAdminQuery<FbLeague[]>({
+  const { data, loading, refreshing, error, refresh, replace } = useAdminQuery<FbLeague[]>({
     key: adminCacheKey(["football", "leagues"]),
     fetcher: async () => (await fbGet<{ leagues: FbLeague[] }>("/leagues")).leagues,
   });
   const leagues = data ?? [];
   const [editing, setEditing] = useState<FbLeague | "new" | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
+
+  const saveOrder = useSaveOrder({
+    items: leagues,
+    show: (next) => {
+      setRowError(null);
+      replace(next);
+    },
+    save: (ids) => fbPost("/leagues/reorder", { ids }),
+    onFailed: (message) => {
+      setRowError(message);
+      refresh();
+    },
+  });
+  const sort = useSortableRows(leagues, saveOrder);
 
   const toggle = async (l: FbLeague) => {
     setRowError(null);
@@ -59,6 +74,9 @@ export default function FootballLeaguesPage() {
       <FbTabs />
       {error ? <AdminErrorAlert message={error} /> : null}
       {rowError ? <AdminErrorAlert message={rowError} /> : null}
+      {canWrite && leagues.length > 1 ? (
+        <p className="mb-3 text-sm text-text-secondary">Drag leagues into the order they should appear in the app.</p>
+      ) : null}
       <AdminTableShell>
         {loading && !data ? <AdminLoadingRow label="Loading leagues…" /> : null}
         {!loading && leagues.length === 0 && !error ? (
@@ -68,6 +86,7 @@ export default function FootballLeaguesPage() {
           <table className="w-full min-w-[720px] text-sm">
             <thead className="border-b border-border bg-muted/40 text-left text-xs uppercase text-text-secondary">
               <tr>
+                <th className="py-3 pl-3 pr-1">Order</th>
                 <th className="px-4 py-3">League</th>
                 <th className="px-4 py-3">Season</th>
                 <th className="px-4 py-3 text-right">Teams</th>
@@ -77,8 +96,9 @@ export default function FootballLeaguesPage() {
               </tr>
             </thead>
             <tbody>
-              {leagues.map((l) => (
-                <tr key={l.id} className="border-b border-border last:border-0">
+              {sort.rows.map((l, i) => (
+                <tr key={l.id} {...sort.rowProps(l.id)}>
+                  <OrderCell position={i + 1} name={l.name} enabled={canWrite} handleProps={sort.handleProps(l.id)} />
                   <td className="px-4 py-3">
                     <Link href={`/admin/football/leagues/${l.id}`} className="font-medium text-text-primary hover:underline">
                       {l.name}
