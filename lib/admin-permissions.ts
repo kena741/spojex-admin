@@ -47,6 +47,8 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { key: "football:write", label: "Manage football leagues, teams, fixtures & scores", group: "Content" },
   { key: "betting:read", label: "View match challenges, settlements & betting ledger", group: "Finance" },
   { key: "betting:write", label: "Confirm betting results (pays out) & change betting settings", group: "Finance" },
+  { key: "people_discovery:read", label: "View people recommendations, scores & performance", group: "Content" },
+  { key: "people_discovery:write", label: "Change people ranking, featured members & eligibility", group: "Content" },
   { key: "sounds:read", label: "View sound library", group: "Content" },
   { key: "sounds:write", label: "Manage sound library", group: "Content" },
   { key: "banners:read", label: "View banners", group: "Content" },
@@ -281,6 +283,8 @@ export const DEFAULT_ADMIN_ROLES = [
       "banners:read",
       "banners:write",
       "analytics:read",
+      "people_discovery:read",
+      "people_discovery:write",
       "streams:read",
       "donations:read",
     ],
@@ -302,6 +306,8 @@ export const DEFAULT_ADMIN_ROLES = [
       "profile_catalog:read",
       "profile_catalog:write",
       "profile_catalog:publish",
+      "people_discovery:read",
+      "people_discovery:write",
     ],
     is_system: true,
   },
@@ -463,6 +469,10 @@ export function canAccessAdminRoute(pathname: string, can: (permission: string) 
   if (pathname === "/admin/dashboard" || pathname === "/admin") {
     return can("analytics:read") || can("admins:read") || can("users:read");
   }
+  // Before "/admin/people", which it also starts with.
+  if (pathname.startsWith("/admin/people-discovery")) {
+    return can("people_discovery:read") || can("people_discovery:write");
+  }
   if (pathname.startsWith("/admin/people")) {
     return can("users:read") || can("profiles:read");
   }
@@ -621,6 +631,7 @@ export function canAccessAdminRoute(pathname: string, can: (permission: string) 
 }
 
 export function writePermissionForPatch(path: string) {
+  if (path.includes("/people-discovery")) return "people_discovery:write";
   if (path.includes("/awards")) return path.includes("/results") ? "awards:results" : "awards:write";
   if (path.includes("/sports-market")) {
     if (path.includes("/sellers")) return "sports_market:sellers";
