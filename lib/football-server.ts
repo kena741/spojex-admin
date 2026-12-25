@@ -15,11 +15,17 @@ function errorMessage(payload: Record<string, unknown>, fallback: string) {
   return fallback;
 }
 
-/** Server-side: forward to /api/v1/admin/football/… on Spojex REST. */
-export async function proxyFootball(path: string, method: string, search: string, body?: unknown) {
+/** Server-side: forward to /api/v1/admin/football/… (or betting/…) on Spojex REST. */
+export async function proxyFootball(
+  path: string,
+  method: string,
+  search: string,
+  body?: unknown,
+  area: "football" | "betting" = "football",
+) {
   const token = await requestAccessToken();
   if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const res = await fetch(`${getSpojexApiBaseUrl()}/api/v1/admin/football/${path}${search}`, {
+  const res = await fetch(`${getSpojexApiBaseUrl()}/api/v1/admin/${area}/${path}${search}`, {
     method,
     cache: "no-store",
     headers: {
@@ -31,7 +37,7 @@ export async function proxyFootball(path: string, method: string, search: string
   const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     return NextResponse.json(
-      { error: errorMessage(payload, "Football request failed") },
+      { error: errorMessage(payload, area === "betting" ? "Betting request failed" : "Football request failed") },
       { status: res.status },
     );
   }

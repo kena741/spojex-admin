@@ -263,6 +263,12 @@ const contentItems: NavItem[] = [
     visible: (can) => can("football:read") || can("football:write"),
   },
   {
+    href: "/admin/betting",
+    label: "Betting",
+    icon: Scale,
+    visible: (can) => can("betting:read") || can("betting:write"),
+  },
+  {
     href: "/admin/media-library",
     label: "Media Library",
     icon: Music,

@@ -45,6 +45,8 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { key: "news:write", label: "Manage sport news", group: "Content" },
   { key: "football:read", label: "View football leagues, teams & matches", group: "Content" },
   { key: "football:write", label: "Manage football leagues, teams, fixtures & scores", group: "Content" },
+  { key: "betting:read", label: "View match challenges, settlements & betting ledger", group: "Finance" },
+  { key: "betting:write", label: "Confirm betting results (pays out) & change betting settings", group: "Finance" },
   { key: "sounds:read", label: "View sound library", group: "Content" },
   { key: "sounds:write", label: "Manage sound library", group: "Content" },
   { key: "banners:read", label: "View banners", group: "Content" },
@@ -257,6 +259,8 @@ export const DEFAULT_ADMIN_ROLES = [
       "payments:write",
       "payments:config:propose",
       "payments:config:approve",
+      "betting:read",
+      "betting:write",
       "donations:read",
       "requests:read",
       "logs:read",
@@ -539,6 +543,7 @@ export function canAccessAdminRoute(pathname: string, can: (permission: string) 
   }
   if (pathname.startsWith("/admin/news")) return can("news:read");
   if (pathname.startsWith("/admin/football")) return can("football:read") || can("football:write");
+  if (pathname.startsWith("/admin/betting")) return can("betting:read") || can("betting:write");
   if (pathname.startsWith("/admin/feed-insights") || pathname.startsWith("/admin/feed-interests")) {
     return can("news:read") || can("users:read");
   }
@@ -642,6 +647,7 @@ export function writePermissionForPatch(path: string) {
   if (path.includes("/donations/")) return "donations:write";
   if (path.includes("/news/")) return "news:write";
   if (path.includes("/football")) return "football:write";
+  if (path.includes("/betting")) return "betting:write";
   if (path.includes("/news-sounds")) return "sounds:write";
   if (path.includes("/banners")) return "banners:write";
   if (path.includes("/streams/")) return "streams:write";
