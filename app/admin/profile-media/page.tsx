@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import AdminPageHeader from "@/components/admin-header";
+import HighlightLimitCard from "@/components/highlight-limit-card";
 import {
   AdminEmpty,
   AdminErrorAlert,
@@ -95,6 +96,7 @@ export default function ProfileMediaPage() {
         }
       />
       {error ? <AdminErrorAlert message={error} /> : null}
+      <HighlightLimitCard />
       <AdminFilterPanel>
         <div className="grid gap-3 md:grid-cols-[1fr_180px]">
           <AdminSearchInput
