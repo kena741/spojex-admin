@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminErrorAlert, AdminModal, AdminModalFooter } from "@/components/admin-layout";
+import { SquadEditor } from "@/components/football/squad-editor";
 import { OrgSelect, fbPatch, fbPost, fieldClass, labelClass } from "@/components/football/shared";
 import type { FbTeam } from "@/lib/football";
 
@@ -87,8 +88,11 @@ export function TeamModal({
         <div>
           <label className={labelClass}>SpoJex organization page</label>
           <OrgSelect value={form.organization_id} onChange={(id) => setForm((f) => ({ ...f, organization_id: id }))} />
-          <p className="mt-1 text-xs text-text-secondary">Optional. Links the team to the club&apos;s page and posts in the app.</p>
+          <p className="mt-1 text-xs text-text-secondary">
+            Gives the team followers, and shows the page&apos;s posts and videos on the team in the app.
+          </p>
         </div>
+        {team && team !== "new" ? <SquadEditor teamId={team.id} hasPage={!!team.organization_name} /> : null}
       </div>
     </AdminModal>
   );

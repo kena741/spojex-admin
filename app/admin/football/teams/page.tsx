@@ -67,6 +67,36 @@ export default function FootballTeamsPage() {
   });
   const sort = useSortableRows(teams, saveOrder);
 
+  const [creatingPages, setCreatingPages] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const withoutPage = teams.filter((t) => t.is_active && !t.organization_name).length;
+
+  /** Every active team without a club page gets one, whatever the list shows. */
+  const createPages = async () => {
+    if (
+      !window.confirm(
+        "Create a club page for every active team that has none? People can then follow the teams. The pages are public, not verified, and owned by the SpoJex account.",
+      )
+    )
+      return;
+    setRowError(null);
+    setNotice(null);
+    setCreatingPages(true);
+    try {
+      const out = await fbPost<{ created: number; linked: number }>("/teams/pages", {});
+      setNotice(
+        `${out.created} club page${out.created === 1 ? "" : "s"} created` +
+          (out.linked ? `, ${out.linked} linked to an existing page` : "") +
+          ".",
+      );
+      refresh();
+    } catch (e) {
+      setRowError(e instanceof Error ? e.message : "Could not create the club pages");
+    } finally {
+      setCreatingPages(false);
+    }
+  };
+
   const toggle = async (t: FbTeam) => {
     setRowError(null);
     try {
@@ -84,6 +114,11 @@ export default function FootballTeamsPage() {
         actions={
           <>
             <AdminReloadButton onClick={refresh} refreshing={refreshing} />
+            {canWrite && withoutPage > 0 ? (
+              <button type="button" className={`${buttonClass} h-10 px-4`} disabled={creatingPages} onClick={createPages}>
+                {creatingPages ? "Creating…" : "Create missing club pages"}
+              </button>
+            ) : null}
             {canWrite ? (
               <button type="button" className={`${primaryButtonClass} h-10 px-4`} onClick={() => setEditing("new")}>
                 <Plus className="h-4 w-4" /> Add team
@@ -118,6 +153,7 @@ export default function FootballTeamsPage() {
             : "Clear the search to change the order."}
         </p>
       ) : null}
+      {notice ? <p className="mb-3 text-sm text-text-primary">{notice}</p> : null}
       {error ? <AdminErrorAlert message={error} /> : null}
       {rowError ? <AdminErrorAlert message={rowError} /> : null}
       <AdminTableShell>

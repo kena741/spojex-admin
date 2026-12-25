@@ -31,6 +31,17 @@ export type FbTeam = {
   is_active: boolean;
 };
 
+/** A SpoJex athlete profile linked to a team. Position and number come from the profile. */
+export type FbPlayer = {
+  user_id: string;
+  name: string;
+  username: string;
+  avatar_url: string;
+  position: string;
+  jersey_number: number | null;
+  group: string;
+};
+
 export type FbMatchStatus = "scheduled" | "live" | "finished" | "postponed" | "cancelled";
 
 export type FbMatch = {
