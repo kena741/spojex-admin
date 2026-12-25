@@ -38,6 +38,7 @@ export type FbPlayer = {
   name: string;
   username: string;
   avatar_url: string;
+  photo_credit?: string;
   position: string;
   jersey_number: number | null;
   group: string;
