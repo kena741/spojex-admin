@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AdminErrorAlert, AdminModal, AdminModalFooter } from "@/components/admin-layout";
 import { SquadEditor } from "@/components/football/squad-editor";
+import { TeamVideosEditor } from "@/components/football/team-videos-editor";
 import { OrgSelect, fbPatch, fbPost, fieldClass, labelClass } from "@/components/football/shared";
 import type { FbTeam } from "@/lib/football";
 
@@ -92,7 +93,14 @@ export function TeamModal({
             Gives the team followers, and shows the page&apos;s posts and videos on the team in the app.
           </p>
         </div>
-        {team && team !== "new" ? <SquadEditor teamId={team.id} hasPage={!!team.organization_name} /> : null}
+        {team && team !== "new" ? (
+          <>
+            <SquadEditor key={`squad-${team.id}`} teamId={team.id} hasPage={!!team.organization_name} />
+            <TeamVideosEditor key={`videos-${team.id}`} teamId={team.id} />
+          </>
+        ) : (
+          <p className="text-xs text-text-secondary">Save the team first, then edit it to add its squad and videos.</p>
+        )}
       </div>
     </AdminModal>
   );

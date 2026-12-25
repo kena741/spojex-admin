@@ -678,6 +678,7 @@ function TeamsTab({
   onChanged: () => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<FbTeam | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
 
   const remove = async (t: FbTeam) => {
@@ -726,9 +727,14 @@ function TeamsTab({
                   <td className="px-4 py-3">{t.city || "—"}</td>
                   <td className="px-4 py-3 text-right">
                     {canWrite ? (
-                      <button type="button" className={buttonClass} onClick={() => remove(t)}>
-                        Remove
-                      </button>
+                      <div className="flex justify-end gap-2">
+                        <button type="button" className={buttonClass} onClick={() => setEditing(t)}>
+                          Edit
+                        </button>
+                        <button type="button" className={buttonClass} onClick={() => remove(t)}>
+                          Remove
+                        </button>
+                      </div>
                     ) : null}
                   </td>
                 </tr>
@@ -737,6 +743,14 @@ function TeamsTab({
           </table>
         )}
       </AdminTableShell>
+      <TeamModal
+        team={editing}
+        onClose={() => setEditing(null)}
+        onSaved={() => {
+          setEditing(null);
+          onChanged();
+        }}
+      />
       <AddTeamsModal
         open={adding}
         leagueId={leagueId}

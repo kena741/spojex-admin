@@ -31,15 +31,25 @@ export type FbTeam = {
   is_active: boolean;
 };
 
-/** A SpoJex athlete profile linked to a team. Position and number come from the profile. */
+/** A squad player: a linked SpoJex athlete profile, or a typed-in name (no `user_id`). */
 export type FbPlayer = {
-  user_id: string;
+  id: string;
+  user_id: string | null;
   name: string;
   username: string;
   avatar_url: string;
   position: string;
   jersey_number: number | null;
   group: string;
+};
+
+/** A news story with a video, tagged with a team. */
+export type FbVideo = {
+  id: string;
+  title: string;
+  image_url: string;
+  status: string;
+  published_at: string | null;
 };
 
 export type FbMatchStatus = "scheduled" | "live" | "finished" | "postponed" | "cancelled";
