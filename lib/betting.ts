@@ -15,6 +15,8 @@ export type BetMatch = {
   league_name: string;
   kickoff_at: string | null;
   status: string;
+  home_score: number | null;
+  away_score: number | null;
   started: boolean;
   challenges: number;
   sealed: number;
@@ -133,6 +135,24 @@ export async function betGet<T>(path: string): Promise<T> {
 
 export const betPost = (path: string, body: Record<string, unknown>) => postAdmin(`${API}${path}`, body);
 export const betPatch = (path: string, body: Record<string, unknown>) => patchAdmin(`${API}${path}`, body);
+
+/** What a football status means for the bets on the match; null when they stay as they are. */
+export const closingResult = (status: string): BetResultStatus | null =>
+  status === "finished" ? "COMPLETED" : status === "cancelled" ? "CANCELLED" : null;
+
+/** Makes the result official: pays the winners, or refunds everyone when cancelled. Safe to repeat. */
+export async function closeBets(matchId: string, status: BetResultStatus, home: number | null, away: number | null) {
+  const completed = status === "COMPLETED";
+  const result = (await betPost(`/matches/${matchId}/result`, {
+    status,
+    home_score: completed ? home : null,
+    away_score: completed ? away : null,
+  })) as { id: string };
+  const out = (await betPost(`/matches/${matchId}/confirm`, { result_id: result.id })) as { challenges_left: number };
+  if (out.challenges_left) {
+    throw new Error(`${out.challenges_left} challenges could not be paid yet. Open Betting to check them.`);
+  }
+}
 
 export const betStatuses: { id: BetStatus; label: string; tone: "success" | "warning" | "info" | "neutral" }[] = [
   { id: "OPEN", label: "Open", tone: "info" },

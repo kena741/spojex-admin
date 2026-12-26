@@ -285,12 +285,13 @@ function ResultModal({ match, onClose, onSaved }: { match: BetMatch; onClose: ()
   const [status, setStatus] = useState<BetResultStatus>(
     match.result_id && !match.confirmed_at && match.result_status
       ? match.result_status
-      : match.started
+      : match.started && match.status !== "cancelled"
         ? "COMPLETED"
         : "CANCELLED",
   );
-  const [home, setHome] = useState(match.result_home_score == null ? "" : String(match.result_home_score));
-  const [away, setAway] = useState(match.result_away_score == null ? "" : String(match.result_away_score));
+  // Starts from the score on the Football page.
+  const [home, setHome] = useState(String(match.result_home_score ?? match.home_score ?? ""));
+  const [away, setAway] = useState(String(match.result_away_score ?? match.away_score ?? ""));
   const [note, setNote] = useState(match.result_note ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ClipboardPaste, Plus, Trash2 } from "lucide-react";
@@ -30,6 +31,7 @@ import {
 import { TeamModal } from "@/components/football/team-modal";
 import { StatusBadge } from "@/components/status-badge";
 import { adminCacheKey } from "@/lib/admin-session-cache";
+import { closeBets, closingResult, etb } from "@/lib/betting";
 import {
   fromLocalInput,
   isTodayInAddis,
@@ -157,6 +159,27 @@ export default function FootballLeaguePage() {
       />
     </div>
   );
+}
+
+/** Asks before a save that also pays or refunds bets. False: the admin changed their mind. */
+function confirmClosing(m: FbMatch, status: FbMatchStatus, home: number | null, away: number | null) {
+  const what = `${m.active_bets} ${m.active_bets === 1 ? "challenge" : "challenges"} (${etb(m.active_stakes)})`;
+  return window.confirm(
+    status === "finished"
+      ? `Full time: ${m.home_name} ${home}–${away} ${m.away_name}.\n\nThis also closes ${what} and pays the winners now. It cannot be undone.`
+      : `Cancel ${m.home_name} v ${m.away_name}?\n\nThis also refunds ${what} now. It cannot be undone.`,
+  );
+}
+
+/** Saves a match and, when it ended with bets on it, pays or refunds them. False: not confirmed, nothing saved. */
+async function saveMatch(m: FbMatch, body: Record<string, unknown>, canSettle: boolean) {
+  const status = body.status as FbMatchStatus;
+  const [home, away] = [body.home_score as number | null, body.away_score as number | null];
+  const closing = m.active_bets > 0 && canSettle ? closingResult(status) : null;
+  if (closing && !confirmClosing(m, status, home, away)) return false;
+  await fbPatch(`/matches/${m.id}`, body);
+  if (closing) await closeBets(m.id, closing, home, away);
+  return true;
 }
 
 // ── Fixtures & scores ────────────────────────────────────────────────────────
@@ -319,6 +342,7 @@ function ScoreRow({
   const [home, setHome] = useState(m.home_score == null ? "" : String(m.home_score));
   const [away, setAway] = useState(m.away_score == null ? "" : String(m.away_score));
   const [busy, setBusy] = useState(false);
+  const canSettle = useAdminPermissions().can("betting:write");
   const editable = canWrite && m.status !== "cancelled" && m.status !== "postponed";
   const bothScores = home !== "" && away !== "";
   const changed = home !== (m.home_score == null ? "" : String(m.home_score)) || away !== (m.away_score == null ? "" : String(m.away_score));
@@ -327,14 +351,19 @@ function ScoreRow({
     setBusy(true);
     onError(null);
     try {
-      await fbPatch(`/matches/${m.id}`, {
-        status,
-        home_score: home === "" ? null : Number.parseInt(home, 10),
-        away_score: away === "" ? null : Number.parseInt(away, 10),
-      });
-      onSaved();
+      const saved = await saveMatch(
+        m,
+        {
+          status,
+          home_score: home === "" ? null : Number.parseInt(home, 10),
+          away_score: away === "" ? null : Number.parseInt(away, 10),
+        },
+        canSettle,
+      );
+      if (saved) onSaved();
     } catch (e) {
       onError(e instanceof Error ? e.message : "Could not save the score");
+      onSaved(); // the score may be saved although the bets are not paid
     } finally {
       setBusy(false);
     }
@@ -390,6 +419,17 @@ function ScoreRow({
       </td>
       <td className="px-4 py-3">
         <StatusBadge tone={matchTone(m.status)}>{matchStatusLabel(m.status)}</StatusBadge>
+        {m.active_bets > 0 ? (
+          <p className={cn("mt-1 text-xs", closingResult(m.status) ? "font-medium text-red-600" : "text-text-secondary")}>
+            {closingResult(m.status) ? (
+              <Link href="/admin/betting" className="underline">
+                {m.active_bets} {m.active_bets === 1 ? "bet" : "bets"} not paid yet
+              </Link>
+            ) : (
+              `${m.active_bets} ${m.active_bets === 1 ? "challenge" : "challenges"} · ${etb(m.active_stakes)}`
+            )}
+          </p>
+        ) : null}
       </td>
       <td className="px-4 py-3">
         {canWrite ? (
@@ -450,6 +490,7 @@ function MatchModal({
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canSettle = useAdminPermissions().can("betting:write");
 
   useEffect(() => {
     if (!match) return;
@@ -491,7 +532,7 @@ function MatchModal({
         away_score: form.away_score === "" ? null : Number.parseInt(form.away_score, 10),
       };
       if (match === "new") await fbPost(`/leagues/${leagueId}/matches`, body);
-      else if (match) await fbPatch(`/matches/${match.id}`, body);
+      else if (match && !(await saveMatch(match, body, canSettle))) return;
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save the match");

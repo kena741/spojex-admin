@@ -72,6 +72,9 @@ export type FbMatch = {
   status: FbMatchStatus;
   home_score: number | null;
   away_score: number | null;
+  /** Challenges still waiting for the result, and what is staked in them. */
+  active_bets: number;
+  active_stakes: number;
 };
 
 export type FbStanding = {
