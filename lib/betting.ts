@@ -1,4 +1,4 @@
-/** Betting admin: match challenges on play money or the real wallet. All rules and payouts live in the backend. */
+/** Betting admin: match challenges staked from users' Spojex wallets. All rules and payouts live in the backend. */
 
 import { adminFetch, patchAdmin, postAdmin } from "@/lib/hooks";
 
@@ -44,16 +44,13 @@ export type BetOverview = {
     refunds: number;
     commission: number;
     held: number;
-    /** Which money these totals count. Play money is never mixed with real money. */
-    funds: "play" | "real";
   };
-  books: { balanced: boolean; wallet_total: number; ledger_total: number; granted: number; open_stakes: number };
+  books: { balanced: boolean; open_stakes: number };
   matches: BetMatch[];
 };
 
 export type BetChallenge = {
   id: string;
-  funds: "play" | "real";
   kind: string;
   status: BetStatus;
   stake: number;
@@ -102,7 +99,6 @@ export type BetResult = {
 export type BetLedgerEntry = {
   id: number;
   idempotency_key: string;
-  funds: "play" | "real";
   user_id: string | null;
   user_name: string | null;
   challenge_id: string | null;
@@ -122,8 +118,6 @@ export type BetSettings = {
   commission_percent: number;
   min_stake: number;
   max_stake: number;
-  starting_balance: number;
-  real_money: boolean;
 };
 
 export async function betGet<T>(path: string): Promise<T> {

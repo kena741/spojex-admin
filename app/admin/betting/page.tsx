@@ -79,9 +79,7 @@ export default function BettingPage() {
     <div>
       <AdminPageHeader title="Betting" actions={<AdminReloadButton onClick={reload} refreshing={refreshing} />} />
       <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-        {t?.funds === "real"
-          ? "Real money. Stakes leave users' Spojex wallets, and confirming a result pays winners at once. The totals below leave out play money."
-          : "Play money only. These balances are not real money and are separate from users' ETB wallets."}
+        Real money. Stakes leave users&apos; Spojex wallets, and confirming a result pays winners at once.
       </p>
       {error ? <AdminErrorAlert message={error} /> : null}
       {data && !data.books.balanced ? (
@@ -460,7 +458,6 @@ function ChallengesTab() {
                     </td>
                     <td className={`${th} tabular-nums`}>
                       {etb(c.stake)}
-                      <p className="text-[11px] text-text-secondary">{c.funds === "real" ? "Real money" : "Play money"}</p>
                     </td>
                     <td className={`${th} tabular-nums`}>{etb(c.pool)}</td>
                     <td className={`${th} tabular-nums`}>
@@ -658,7 +655,6 @@ function LedgerTab() {
                   <td className={th}>{e.user_name ?? "Platform"}</td>
                   <td className={`${th} tabular-nums`}>
                     {etb(e.amount)}
-                    <p className="text-[11px] text-text-secondary">{e.funds === "real" ? "Real money" : "Play money"}</p>
                   </td>
                   <td className={`${th} tabular-nums`}>{signed(e.available_delta)}</td>
                   <td className={`${th} tabular-nums`}>{signed(e.reserved_delta)}</td>
@@ -678,14 +674,10 @@ function LedgerTab() {
 
 // ── Settings ─────────────────────────────────────────────────────────────────
 
-const REAL_MONEY_WARNING =
-  "Users will stake, win and lose real ETB. Only turn this on if you have a betting licence and Chapa has approved it. Turn on real money?";
-
 const SETTING_FIELDS = [
   ["commission_percent", "Commission (%)", "Taken from winning pools only. Applies to new challenges."],
   ["min_stake", "Lowest stake (ETB)", ""],
   ["max_stake", "Highest stake (ETB)", ""],
-  ["starting_balance", "Starting play money (ETB)", "Given once, when a user first opens betting."],
 ] as const;
 
 function SettingsTab({ canWrite }: { canWrite: boolean }) {
@@ -725,24 +717,6 @@ function SettingsTab({ canWrite }: { canWrite: boolean }) {
         />
         Users can create and join challenges
       </label>
-      <div>
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input
-            type="checkbox"
-            disabled={!canWrite}
-            checked={(edits.real_money as boolean | undefined) ?? data.real_money}
-            onChange={(e) => {
-              if (e.target.checked && !window.confirm(REAL_MONEY_WARNING)) return;
-              setEdits({ ...edits, real_money: e.target.checked });
-            }}
-          />
-          Use real money (Spojex wallet, topped up with Chapa)
-        </label>
-        <p className="mt-1 text-xs text-text-secondary">
-          Off: play money. Challenges already made keep the money they started with. Turning this off stops new
-          real-money bets; open ones still pay out.
-        </p>
-      </div>
       {SETTING_FIELDS.map(([key, label, hint]) => (
         <label key={key} className="block">
           <span className={labelClass}>{label}</span>
