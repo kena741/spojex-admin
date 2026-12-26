@@ -55,6 +55,17 @@ export type FbVideo = {
 
 export type FbMatchStatus = "scheduled" | "live" | "finished" | "postponed" | "cancelled";
 
+export type FbGoalKind = "goal" | "penalty" | "own_goal";
+
+export type FbGoal = {
+  id: string;
+  /** The team it counts for: an own goal is on the other team's side. */
+  side: "home" | "away";
+  name: string;
+  minute: number | null;
+  kind: FbGoalKind;
+};
+
 export type FbMatch = {
   id: string;
   league_id: string;
@@ -75,6 +86,7 @@ export type FbMatch = {
   /** Challenges still waiting for the result, and what is staked in them. */
   active_bets: number;
   active_stakes: number;
+  goals: FbGoal[];
 };
 
 export type FbStanding = {
@@ -104,6 +116,30 @@ export const matchStatuses: { id: FbMatchStatus; label: string }[] = [
 
 export function matchStatusLabel(status: string) {
   return matchStatuses.find((s) => s.id === status)?.label ?? status;
+}
+
+/** Minutes since kickoff that a match stays "being played". */
+const PLAY_MINUTES = 130;
+
+/** Estimated from the kickoff time: 3 min added to the first half and a 15 min break. Same as the app. */
+export function matchMinute(kickoff: string | null, now = Date.now()): string {
+  const gone = kickoff ? Math.floor((now - new Date(kickoff).getTime()) / 60000) : -1;
+  if (!(gone >= 0 && gone < PLAY_MINUTES)) return "";
+  if (gone < 45) return `${gone + 1}'`;
+  if (gone < 48) return "45+'";
+  if (gone < 63) return "HT";
+  return gone < 108 ? `${gone - 17}'` : "90+'";
+}
+
+/** A match is on, or starts soon: worth reloading by itself. */
+export function matchIsNear(m: FbMatch, now = Date.now()) {
+  if (m.status === "live") return true;
+  const left = m.kickoff_at ? new Date(m.kickoff_at).getTime() - now : NaN;
+  return m.status === "scheduled" && left < 10 * 60000 && left > -10 * 60000;
+}
+
+export function goalLabel(g: FbGoal) {
+  return `${g.name}${g.minute ? ` ${g.minute}'` : ""}${g.kind === "penalty" ? " (P)" : g.kind === "own_goal" ? " (OG)" : ""}`;
 }
 
 export function matchTone(status: string): "success" | "warning" | "danger" | "info" | "neutral" {

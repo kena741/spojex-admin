@@ -14,6 +14,7 @@ import {
   AdminReloadButton,
   AdminTableShell,
 } from "@/components/admin-layout";
+import { GoalsModal } from "@/components/football/goals-modal";
 import { LeagueModal } from "@/components/football/league-modal";
 import {
   FbTabs,
@@ -34,8 +35,11 @@ import { adminCacheKey } from "@/lib/admin-session-cache";
 import { closeBets, closingResult, etb } from "@/lib/betting";
 import {
   fromLocalInput,
+  goalLabel,
   isTodayInAddis,
   kickoffLabel,
+  matchIsNear,
+  matchMinute,
   matchStatusLabel,
   matchStatuses,
   matchTone,
@@ -72,6 +76,14 @@ export default function FootballLeaguePage() {
       return { league: table.league, table: table.table, teams: teams.teams, matches: matches.matches };
     },
   });
+  // Matches start by themselves at kickoff; show that without a reload.
+  useEffect(() => {
+    if (!data?.matches.some((m) => matchIsNear(m))) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [data, refresh]);
   const [editingLeague, setEditingLeague] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
 
@@ -200,6 +212,7 @@ function FixturesTab({
   const [filter, setFilter] = useState<FixtureFilter>("all");
   const [round, setRound] = useState("all");
   const [editing, setEditing] = useState<FbMatch | "new" | null>(null);
+  const [goalsFor, setGoalsFor] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
 
@@ -294,6 +307,7 @@ function FixturesTab({
                   match={m}
                   canWrite={canWrite}
                   onEdit={() => setEditing(m)}
+                  onGoals={() => setGoalsFor(m.id)}
                   onError={setRowError}
                   onSaved={onChanged}
                 />
@@ -302,6 +316,9 @@ function FixturesTab({
           </table>
         )}
       </AdminTableShell>
+      {data.matches.filter((m) => m.id === goalsFor).map((m) => (
+        <GoalsModal key={m.id} match={m} onClose={() => setGoalsFor(null)} onChanged={onChanged} />
+      ))}
       <MatchModal
         leagueId={leagueId}
         teams={data.teams}
@@ -330,12 +347,14 @@ function ScoreRow({
   match: m,
   canWrite,
   onEdit,
+  onGoals,
   onError,
   onSaved,
 }: {
   match: FbMatch;
   canWrite: boolean;
   onEdit: () => void;
+  onGoals: () => void;
   onError: (message: string | null) => void;
   onSaved: () => void;
 }) {
@@ -410,6 +429,11 @@ function ScoreRow({
           <span className="text-text-secondary">–</span>
           {scoreInput(away, setAway, `${m.away_name} score`)}
         </div>
+        {m.goals.length ? (
+          <p className="mx-auto mt-1 max-w-56 text-center text-xs text-text-secondary">
+            {(["home", "away"] as const).map((s) => m.goals.filter((g) => g.side === s).map(goalLabel).join(", ") || "–").join(" | ")}
+          </p>
+        ) : null}
       </td>
       <td className="px-4 py-3">
         <div className="flex items-center gap-2 font-medium">
@@ -418,7 +442,10 @@ function ScoreRow({
         </div>
       </td>
       <td className="px-4 py-3">
-        <StatusBadge tone={matchTone(m.status)}>{matchStatusLabel(m.status)}</StatusBadge>
+        <StatusBadge tone={matchTone(m.status)}>
+          {matchStatusLabel(m.status)}
+          {m.status === "live" ? ` ${matchMinute(m.kickoff_at)}` : ""}
+        </StatusBadge>
         {m.active_bets > 0 ? (
           <p className={cn("mt-1 text-xs", closingResult(m.status) ? "font-medium text-red-600" : "text-text-secondary")}>
             {closingResult(m.status) ? (
@@ -451,6 +478,11 @@ function ScoreRow({
                   {m.status === "finished" ? "Save result" : "Full time"}
                 </button>
               </>
+            ) : null}
+            {m.status === "live" || m.status === "finished" ? (
+              <button type="button" className={buttonClass} onClick={onGoals}>
+                Goals
+              </button>
             ) : null}
             <button type="button" className={buttonClass} onClick={onEdit}>
               Edit
