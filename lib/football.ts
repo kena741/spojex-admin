@@ -14,6 +14,8 @@ export type FbLeague = {
   points_draw: number;
   sort_order: number;
   is_active: boolean;
+  /** Fixtures and scores come from SportScore. */
+  auto?: boolean;
   team_count?: number;
   match_count?: number;
   finished_count?: number;
@@ -87,6 +89,21 @@ export type FbMatch = {
   active_bets: number;
   active_stakes: number;
   goals: FbGoal[];
+  /** Updated by SportScore; false: stopped because an admin changed it; null: never was. */
+  auto?: boolean | null;
+};
+
+/** How a league is connected to SportScore. */
+export type FbSync = {
+  slug: string;
+  enabled: boolean;
+  /** Their teams; no `team_id`: not paired with one of ours yet. */
+  teams: { slug: string; name: string; team_id: string | null }[];
+  requests: number;
+  daily_limit: number;
+  last_ok_at: string | null;
+  last_error: string;
+  error_at: string | null;
 };
 
 export type FbStanding = {

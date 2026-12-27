@@ -29,6 +29,7 @@ import {
   labelClass,
   primaryButtonClass,
 } from "@/components/football/shared";
+import { SyncTab } from "@/components/football/sync-tab";
 import { TeamModal } from "@/components/football/team-modal";
 import { StatusBadge } from "@/components/status-badge";
 import { adminCacheKey } from "@/lib/admin-session-cache";
@@ -54,7 +55,7 @@ import { useAdminPermissions } from "@/lib/use-admin-permissions";
 import { useAdminQuery } from "@/lib/use-admin-query";
 import { cn } from "@/lib/utils";
 
-type Tab = "fixtures" | "teams" | "table";
+type Tab = "fixtures" | "teams" | "table" | "auto";
 type FixtureFilter = "all" | "today" | "upcoming" | "results";
 
 type LeagueData = { league: FbLeague; teams: FbTeam[]; matches: FbMatch[]; table: FbStanding[] };
@@ -104,6 +105,7 @@ export default function FootballLeaguePage() {
     { id: "fixtures", label: `Fixtures & scores${data ? ` (${data.matches.length})` : ""}` },
     { id: "teams", label: `Teams${data ? ` (${data.teams.length})` : ""}` },
     { id: "table", label: "Table" },
+    { id: "auto", label: "Automatic updates" },
   ];
 
   return (
@@ -159,6 +161,7 @@ export default function FootballLeaguePage() {
           ) : null}
           {tab === "teams" ? <TeamsTab leagueId={id} data={data} canWrite={canWrite} onChanged={refresh} /> : null}
           {tab === "table" ? <TableTab table={data.table} /> : null}
+          {tab === "auto" ? <SyncTab leagueId={id} teams={data.teams} canWrite={canWrite} /> : null}
         </>
       ) : null}
       <LeagueModal
@@ -388,6 +391,19 @@ function ScoreRow({
     }
   };
 
+  const resume = async () => {
+    setBusy(true);
+    onError(null);
+    try {
+      await fbPatch(`/matches/${m.id}/auto`, { on: true });
+      onSaved();
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Could not turn automatic updates on");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const remove = async () => {
     if (!window.confirm(`Delete ${m.home_name} v ${m.away_name}?`)) return;
     onError(null);
@@ -446,6 +462,16 @@ function ScoreRow({
           {matchStatusLabel(m.status)}
           {m.status === "live" ? ` ${matchMinute(m.kickoff_at)}` : ""}
         </StatusBadge>
+        {m.auto != null ? (
+          <p className="mt-1 text-xs text-text-secondary">
+            {m.auto ? "Automatic" : "Changed by hand"}
+            {!m.auto && canWrite ? (
+              <button type="button" className="ml-1.5 underline" disabled={busy} onClick={resume}>
+                Make automatic
+              </button>
+            ) : null}
+          </p>
+        ) : null}
         {m.active_bets > 0 ? (
           <p className={cn("mt-1 text-xs", closingResult(m.status) ? "font-medium text-red-600" : "text-text-secondary")}>
             {closingResult(m.status) ? (
