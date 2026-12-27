@@ -19,6 +19,7 @@ const FALLBACK = {
   football: "Football request failed",
   betting: "Betting request failed",
   "people-discovery": "People discovery request failed",
+  "youtube-downloads": "YouTube request failed",
 };
 
 /** Server-side: forward to /api/v1/admin/football/… (or another area) on Spojex REST. */
@@ -31,7 +32,7 @@ export async function proxyFootball(
 ) {
   const token = await requestAccessToken();
   if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const res = await fetch(`${getSpojexApiBaseUrl()}/api/v1/admin/${area}/${path}${search}`, {
+  const res = await fetch(`${getSpojexApiBaseUrl()}/api/v1/admin/${area}${path ? `/${path}` : ""}${search}`, {
     method,
     cache: "no-store",
     headers: {

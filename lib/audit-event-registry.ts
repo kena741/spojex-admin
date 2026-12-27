@@ -51,6 +51,8 @@ export const AUDIT_ACTION_REGISTRY = [
   "verification.review",
   "verify",
   "withdrawals.resolve",
+  "youtube.download",
+  "youtube.save_file",
 ] as const;
 
 export const AUDIT_RESOURCE_REGISTRY = [
@@ -94,6 +96,7 @@ export const AUDIT_RESOURCE_REGISTRY = [
   "verification",
   "withdrawal",
   "withdrawal_request",
+  "youtube_download",
 ] as const;
 
 export const AUDIT_OUTCOMES = ["success", "denied", "error"] as const;

@@ -49,6 +49,7 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { key: "betting:write", label: "Confirm betting results (pays out) & change betting settings", group: "Finance" },
   { key: "people_discovery:read", label: "View people recommendations, scores & performance", group: "Content" },
   { key: "people_discovery:write", label: "Change people ranking, featured members & eligibility", group: "Content" },
+  { key: "youtube:download", label: "Download YouTube videos", group: "Content" },
   { key: "sounds:read", label: "View sound library", group: "Content" },
   { key: "sounds:write", label: "Manage sound library", group: "Content" },
   { key: "banners:read", label: "View banners", group: "Content" },
@@ -283,6 +284,7 @@ export const DEFAULT_ADMIN_ROLES = [
       "banners:read",
       "banners:write",
       "analytics:read",
+      "youtube:download",
       "people_discovery:read",
       "people_discovery:write",
       "streams:read",
@@ -560,6 +562,7 @@ export function canAccessAdminRoute(pathname: string, can: (permission: string) 
   if (pathname.startsWith("/admin/media-library") || pathname.startsWith("/admin/sound-library")) {
     return can("sounds:read") || can("news:read");
   }
+  if (pathname.startsWith("/admin/youtube-downloads")) return can("youtube:download");
   if (pathname.startsWith("/admin/banners")) {
     return can("banners:read") || can("banners:write") || can("services:read");
   }
@@ -631,6 +634,7 @@ export function canAccessAdminRoute(pathname: string, can: (permission: string) 
 }
 
 export function writePermissionForPatch(path: string) {
+  if (path.includes("/youtube-downloads")) return "youtube:download";
   if (path.includes("/people-discovery")) return "people_discovery:write";
   if (path.includes("/awards")) return path.includes("/results") ? "awards:results" : "awards:write";
   if (path.includes("/sports-market")) {

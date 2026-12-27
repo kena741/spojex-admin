@@ -7,6 +7,7 @@ import {
   Bell,
   Building2,
   ChevronDown,
+  Download,
   FolderTree,
   Flag,
   LayoutDashboard,
@@ -279,6 +280,12 @@ const contentItems: NavItem[] = [
     label: "Media Library",
     icon: Music,
     visible: (can) => can("sounds:read") || can("news:read"),
+  },
+  {
+    href: "/admin/youtube-downloads",
+    label: "YouTube Downloader",
+    icon: Download,
+    visible: (can) => can("youtube:download"),
   },
   {
     href: "/admin/banners",
