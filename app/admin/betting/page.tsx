@@ -78,9 +78,6 @@ export default function BettingPage() {
   return (
     <div>
       <AdminPageHeader title="Betting" actions={<AdminReloadButton onClick={reload} refreshing={refreshing} />} />
-      <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-        Real money. Stakes leave users&apos; Spojex wallets, and confirming a result pays winners at once.
-      </p>
       {error ? <AdminErrorAlert message={error} /> : null}
       {data && !data.books.balanced ? (
         <AdminErrorAlert message="The balances and the ledger do not agree. Stop confirming results and check the audit ledger." />
